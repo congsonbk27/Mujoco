@@ -143,3 +143,18 @@ Dùng cùng seed cho HSV và YOLO, rồi so từng ô kết quả:
 1. Cải thiện marker: thêm ảnh có tay chúc xuống gần camera, tăng `imgsz`, hoặc dùng YOLO khoanh vùng rồi lọc màu trong vùng đó.
 2. Chạy `demo_live.py --piper --thu 50 --yolo` để so với 48/50 của HSV.
 3. Thử khó: đổi ánh sáng và màu mạnh hơn lúc train.
+
+### Vòng lặp train + thử (`so_sanh_hsv.py`), dừng sau 3 vòng: CHƯA ĐẠT
+
+| Vòng | Thay đổi | Lệch marker xy (mm) | 6DOF sai max | PiPER sai max | Tháp |
+|---|---|---|---|---|---|
+| HSV (mốc) | | 0.19 / −0.10 | 0.10° | 0.90° | 9/9 |
+| 1 | Sửa nhãn lệch nửa điểm ảnh (v2) | 0.70 / −0.27 | 0.42° | 1.30° | |
+| 2 | v2 + marker = elip trong hộp bao | 0.22 / 0.24 | 0.60° | 1.40° | |
+| 3a | imgsz 1280 + elip hộp bao | 0.22 / 0.40 | 0.90° | 1.00° | 8/9 |
+| 3b | imgsz 1280 + mặt nạ YOLO | 0.54 / −0.67 | 0.43° | 0.90° | 9/9 |
+
+Kết luận: YOLO nhận cốc tốt (ngang HSV, nhanh hơn), nhưng tâm marker chưa đủ chính xác để tự hiệu chỉnh
+6DOF (cần ≤ 0.2°). HSV vẫn là mặc định; YOLO bật bằng `--yolo`.
+Hướng tiếp nếu làm: dùng YOLO chỉ để tìm vùng marker, rồi tinh chỉnh tâm bằng HSV/mô-men ảnh trong hộp bao (lai);
+hoặc giữ HSV cho marker, YOLO cho cốc.

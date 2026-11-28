@@ -152,7 +152,9 @@ def sinh_mot_phan(viec):
         dong = []
         for g, k in lop.items():
             for dg in mat_na_sang_da_giac(geom_id == g):
-                toa_do = (dg / [cam.W, cam.H]).ravel()
+                # +0.5: findContours trả toạ độ TÂM điểm ảnh viền; YOLO dùng toạ độ liên tục (tâm điểm ảnh
+                # ở x + 0.5). Thiếu bước này nhãn lệch nửa điểm ảnh (~1 mm trên bàn) -> marker lệch, cổ tay sai ~0.7°.
+                toa_do = ((dg + 0.5) / [cam.W, cam.H]).ravel()
                 dong.append(f"{k} " + " ".join(f"{x:.5f}" for x in toa_do))
         tap = "val" if i % 10 == 0 else "train"
         ten = f"{nguon}_{i:05d}"

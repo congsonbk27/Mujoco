@@ -24,7 +24,7 @@ def doc_nhan(file_nhan, W, H):
         if not dong:
             continue
         v = dong.split()
-        p = np.array(v[1:], float).reshape(-1, 2) * [W, H]
+        p = np.array(v[1:], float).reshape(-1, 2) * [W, H] - 0.5   # toạ độ liên tục -> chỉ số điểm ảnh
         anh = Image.new("L", (W, H))
         ImageDraw.Draw(anh).polygon([tuple(x) for x in p], fill=1)
         ten = LOP[int(v[0])]

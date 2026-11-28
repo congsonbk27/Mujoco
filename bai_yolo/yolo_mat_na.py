@@ -7,6 +7,7 @@ Dùng:
 Mọi bước sau (chiếu 3D, cốc đứng / nằm, gom cụm marker) không đổi.
 """
 
+import os
 import pathlib
 import sys
 
@@ -17,32 +18,54 @@ sys.path.insert(0, str(THU_MUC.parent / "bai_camera"))
 import nhan_dang  # noqa: E402
 
 LOP = ["coc1", "coc2", "coc3", "marker"]       # khớp thứ tự lớp lúc train (sinh_du_lieu.LOP)
-NGUONG_TIN_CAY = 0.5
+# Ngưỡng tin cậy theo lớp. Marker nhỏ (~10 điểm ảnh), hay bị che một phần -> YOLO ít tự tin hơn:
+# ngưỡng 0.5 bỏ sót 24/255 marker trên tập thử, 0.3 còn ~7/255 mà gần như không báo nhầm thêm.
+NGUONG_TIN_CAY = {"coc1": 0.5, "coc2": 0.5, "coc3": 0.5, "marker": 0.3}
 MODEL_MAC_DINH = THU_MUC / "yolo_coc.pt"
+# Marker (đĩa tròn ~10 điểm ảnh): mặt nạ YOLO sinh ở 1/4 độ phân giải rồi phóng lên -> mép lệch ~0.5 mm
+# có hệ thống, đủ làm tự hiệu chỉnh sai cổ tay ~0.5°. Hộp bao YOLO chính xác hơn -> dùng elip nội tiếp hộp.
+MARKER_TU_HOP = os.environ.get("YOLO_MARKER", "hop") == "hop"
 
 
 class MatNaYolo:
     def __init__(self, duong_dan=MODEL_MAC_DINH):
         import torch
+        tuy_chon_in = np.get_printoptions()
         from ultralytics import YOLO
+        np.set_printoptions(**tuy_chon_in)   # ultralytics đổi kiểu in số của numpy -> log robot khác hẳn bản HSV
         self.model = YOLO(str(duong_dan))
+        self.imgsz = self.model.overrides.get("imgsz", 640)   # cỡ ảnh lúc train (lưu trong file model)
         self.thiet_bi = 0 if torch.cuda.is_available() else "cpu"
 
     def __call__(self, color):
         H, W = color.shape[:2]
         kq = {ten: np.zeros((H, W), bool) for ten in LOP}
         # ultralytics nhận ảnh numpy theo thứ tự BGR (kiểu OpenCV); camera trả RGB -> đảo kênh
-        r = self.model.predict(color[..., ::-1], imgsz=640, conf=NGUONG_TIN_CAY, device=self.thiet_bi,
+        r = self.model.predict(color[..., ::-1], imgsz=self.imgsz, conf=min(NGUONG_TIN_CAY.values()), device=self.thiet_bi,
                                retina_masks=True, verbose=False)[0]
         if r.masks is None:
             return kq
         mn = r.masks.data.cpu().numpy() > 0.5          # N x H x W (retina_masks: đúng cỡ ảnh gốc)
-        for k, m in zip(r.boxes.cls.cpu().numpy().astype(int), mn):
-            kq[LOP[k]] |= m                             # nhiều vùng cùng lớp (2 marker) -> gộp, như HSV
+        for k, tin, hop, m in zip(r.boxes.cls.cpu().numpy().astype(int), r.boxes.conf.cpu().numpy(),
+                                  r.boxes.xyxy.cpu().numpy(), mn):
+            if tin < NGUONG_TIN_CAY[LOP[k]]:
+                continue
+            if LOP[k] == "marker" and MARKER_TU_HOP:
+                m = elip_trong_hop(hop, H, W)
+            kq[LOP[k]] |= m                                 # nhiều vùng cùng lớp (2 marker) -> gộp, như HSV
         return kq
 
 
-def bat_yolo(duong_dan=MODEL_MAC_DINH):
-    """Chuyển nhan_dang sang dùng YOLO cho mọi lần nhìn sau đó."""
+def elip_trong_hop(hop, H, W):
+    """Mặt nạ elip nội tiếp hộp bao (x0, y0, x1, y1), toạ độ liên tục (tâm điểm ảnh i ở i + 0.5)."""
+    x0, y0, x1, y1 = hop
+    v, u = np.mgrid[0:H, 0:W] + 0.5
+    return ((u - (x0 + x1) / 2) / max((x1 - x0) / 2, 0.5)) ** 2 + ((v - (y0 + y1) / 2) / max((y1 - y0) / 2, 0.5)) ** 2 <= 1
+
+
+def bat_yolo(duong_dan=None):
+    """Chuyển nhan_dang sang dùng YOLO cho mọi lần nhìn sau đó.
+    Model: duong_dan, hoặc biến môi trường YOLO_MODEL, hoặc bai_yolo/yolo_coc.pt."""
+    duong_dan = duong_dan or os.environ.get("YOLO_MODEL") or MODEL_MAC_DINH
     nhan_dang.BO_MAT_NA = MatNaYolo(duong_dan)
     print(f"Nhận dạng: YOLO ({pathlib.Path(duong_dan).name})")
