@@ -158,3 +158,9 @@ Kết luận: YOLO nhận cốc tốt (ngang HSV, nhanh hơn), nhưng tâm marke
 6DOF (cần ≤ 0.2°). HSV vẫn là mặc định; YOLO bật bằng `--yolo`.
 Hướng tiếp nếu làm: dùng YOLO chỉ để tìm vùng marker, rồi tinh chỉnh tâm bằng HSV/mô-men ảnh trong hộp bao (lai);
 hoặc giữ HSV cho marker, YOLO cho cốc.
+
+### Bản lai (mặc định, `YOLO_MARKER=lai`): ĐẠT
+
+YOLO tìm hộp bao marker, mặt nạ = lọc màu HSV trong hộp (nới 3 điểm ảnh). Model 640 (`yolo_coc.pt`):
+lệch marker 0.19 / −0.10 mm, 6DOF sai max 0.10°, PiPER sai max 0.90°, tháp 9/9 — trùng HSV.
+Cốc vẫn hoàn toàn bằng YOLO. Model 1280 không cần (không tốt hơn, nặng GPU hơn).

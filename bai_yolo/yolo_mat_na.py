@@ -23,8 +23,11 @@ LOP = ["coc1", "coc2", "coc3", "marker"]       # khớp thứ tự lớp lúc tr
 NGUONG_TIN_CAY = {"coc1": 0.5, "coc2": 0.5, "coc3": 0.5, "marker": 0.3}
 MODEL_MAC_DINH = THU_MUC / "yolo_coc.pt"
 # Marker (đĩa tròn ~10 điểm ảnh): mặt nạ YOLO sinh ở 1/4 độ phân giải rồi phóng lên -> mép lệch ~0.5 mm
-# có hệ thống, đủ làm tự hiệu chỉnh sai cổ tay ~0.5°. Hộp bao YOLO chính xác hơn -> dùng elip nội tiếp hộp.
-MARKER_TU_HOP = os.environ.get("YOLO_MARKER", "hop") == "hop"
+# có hệ thống, đủ làm tự hiệu chỉnh sai cổ tay ~0.5°. Ba cách lấy mặt nạ marker (biến môi trường YOLO_MARKER):
+#   lai  (mặc định): YOLO tìm hộp bao, mặt nạ = lọc màu HSV trong hộp (nới NOI_HOP điểm ảnh) -> tâm chính xác như HSV
+#   hop : elip nội tiếp hộp bao;  mask: mặt nạ YOLO
+CACH_MARKER = os.environ.get("YOLO_MARKER", "lai")
+NOI_HOP = 3
 
 
 class MatNaYolo:
@@ -45,13 +48,20 @@ class MatNaYolo:
                                retina_masks=True, verbose=False)[0]
         if r.masks is None:
             return kq
-        mn = r.masks.data.cpu().numpy() > 0.5          # N x H x W (retina_masks: đúng cỡ ảnh gốc)
+        mn = r.masks.data.cpu().numpy() > 0.5
+        hsv_marker = nhan_dang.mat_na_hsv(color)["marker"] if CACH_MARKER == "lai" else None          # N x H x W (retina_masks: đúng cỡ ảnh gốc)
         for k, tin, hop, m in zip(r.boxes.cls.cpu().numpy().astype(int), r.boxes.conf.cpu().numpy(),
                                   r.boxes.xyxy.cpu().numpy(), mn):
             if tin < NGUONG_TIN_CAY[LOP[k]]:
                 continue
-            if LOP[k] == "marker" and MARKER_TU_HOP:
+            if LOP[k] == "marker" and CACH_MARKER == "hop":
                 m = elip_trong_hop(hop, H, W)
+            elif LOP[k] == "marker" and CACH_MARKER == "lai":
+                x0, y0, x1, y1 = hop
+                m = np.zeros((H, W), bool)
+                v0, v1 = max(int(y0) - NOI_HOP, 0), min(int(np.ceil(y1)) + NOI_HOP, H)
+                u0, u1 = max(int(x0) - NOI_HOP, 0), min(int(np.ceil(x1)) + NOI_HOP, W)
+                m[v0:v1, u0:u1] = hsv_marker[v0:v1, u0:u1]
             kq[LOP[k]] |= m                                 # nhiều vùng cùng lớp (2 marker) -> gộp, như HSV
         return kq
 
