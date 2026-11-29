@@ -164,3 +164,18 @@ hoặc giữ HSV cho marker, YOLO cho cốc.
 YOLO tìm hộp bao marker, mặt nạ = lọc màu HSV trong hộp (nới 3 điểm ảnh). Model 640 (`yolo_coc.pt`):
 lệch marker 0.19 / −0.10 mm, 6DOF sai max 0.10°, PiPER sai max 0.90°, tháp 9/9 — trùng HSV.
 Cốc vẫn hoàn toàn bằng YOLO. Model 1280 không cần (không tốt hơn, nặng GPU hơn).
+
+### Thử nhiễu thị giác (`thu_nhieu.py`, tay 6DOF, 10 seed, cùng bố trí cho HSV và YOLO)
+
+`sinh_du_lieu.py` thêm vật gây nhiễu (khối hộp / cầu cao tới 12 cm, 70% cùng màu cốc, không gắn nhãn) vào
+một nửa số ảnh; train lại 3000 ảnh -> `yolo_coc.pt` (vẫn ĐẠT `so_sanh_hsv.py`, trùng HSV trên cảnh sạch).
+
+| Mức nhiễu | HSV | YOLO (model cũ) | YOLO (train có vật nhiễu) |
+|---|---|---|---|
+| sạch | 10/10 | 10/10 | 10/10 |
+| đèn tối / sáng / ngả màu | 7/10 | 10/10 | 10/10 |
+| khối 10 cm cùng màu cốc | 0/10 | 0/10 | 10/10 |
+| cả hai | 0/10 | 0/10 | 10/10 |
+
+Đây là lợi ích thật của YOLO: HSV chỉ nhìn màu nên nhầm mọi vật cùng màu; YOLO phân biệt theo hình dạng.
+Lưu ý: chỉ là mô phỏng. Robot thật cần chụp thêm ảnh thật để fine-tune (xem KE_HOACH_ROBOT_THAT.md).

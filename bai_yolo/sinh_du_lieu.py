@@ -30,6 +30,7 @@ sys.path.insert(0, str(THU_MUC.parent / "bai_piper"))
 LOP = ["coc1", "coc2", "coc3", "marker"]          # thứ tự = chỉ số lớp YOLO
 DIEN_TICH_TOI_THIEU = 12                          # điểm ảnh: mảnh nhỏ hơn thì bỏ (bị che gần hết)
 NGUON = ["6dof", "piper", "piper_cotay"]
+SO_VAT_NHIEU = 4
 
 
 def tao_canh(nguon):
@@ -37,15 +38,55 @@ def tao_canh(nguon):
     import xep_coc_camera as X
     from realsense import CameraRealSense
     if nguon == "6dof":
-        m = X.tao_model(nang_cap=True)
+        spec = mujoco.MjSpec.from_file(str(X.XML_GOC))
+        X.gan_camera(spec, "ban_tay")
         khop = X.KHOP_TAY
         ten_cam = "realsense"
     else:
         import xep_coc_piper_camera as C
-        m = C.tao_model()
+        spec = C.P.tao_spec()
+        X.gan_camera(spec, "link6", z_tai=0.0, kc=C.TayPiper.KC_MARKER)
+        C.gan_cam_cotay(spec)
         khop = C.P.KHOP
         ten_cam = "realsense" if nguon == "piper" else "realsense_cotay"
+    them_vat_nhieu(spec)
+    m = spec.compile()
     return m, CameraRealSense(m, ten_cam), khop
+
+
+def them_vat_nhieu(spec):
+    """Vật gây nhiễu (khối hộp / cầu, không gắn nhãn = nền): dạy YOLO rằng cùng màu chưa chắc là cốc.
+    Đặt tạm dưới sàn; dat_vat_nhieu dời lên bàn mỗi ảnh. Không làm hình trụ: dễ giống cốc thật."""
+    for i in range(SO_VAT_NHIEU):
+        b = spec.worldbody.add_body(name=f"nhieu_{i}", pos=[0, 0, -1])
+        b.add_geom(name=f"nhieu_{i}", type=mujoco.mjtGeom.mjGEOM_BOX if i % 2 == 0 else mujoco.mjtGeom.mjGEOM_SPHERE,
+                   size=[0.03, 0.03, 0.03], contype=0, conaffinity=0)
+
+
+def dat_vat_nhieu(m, d, rng, mau_coc):
+    """50% ảnh: 1..SO_VAT_NHIEU vật gây nhiễu trên bàn, cỡ ngẫu nhiên (cao tới 12 cm), 70% mang màu cốc."""
+    so = int(rng.integers(1, SO_VAT_NHIEU + 1)) if rng.random() < 0.5 else 0
+    tranh = [d.body(c).xpos[:2].copy() for c in LOP[:3]]
+    for i in range(SO_VAT_NHIEU):
+        b, g = m.body(f"nhieu_{i}").id, m.geom(f"nhieu_{i}").id
+        if i >= so:
+            m.body_pos[b] = [0, 0, -1]
+            continue
+        for _ in range(200):
+            r, goc = rng.uniform(0.15, 0.55), rng.uniform(-1.6, 1.6)
+            p = np.array([r * np.cos(goc), r * np.sin(goc)])
+            if all(np.linalg.norm(p - q) > 0.1 for q in tranh):
+                break
+        tranh.append(p)
+        if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:
+            m.geom_size[g] = [*rng.uniform(0.015, 0.04, 2), rng.uniform(0.015, 0.06)]
+            cao = m.geom_size[g, 2]
+        else:
+            m.geom_size[g, 0] = cao = rng.uniform(0.015, 0.04)
+        m.geom_rbound[g] = np.linalg.norm(m.geom_size[g])
+        m.body_pos[b] = [p[0], p[1], cao]
+        mau = mau_coc[int(rng.integers(3))] if rng.random() < 0.7 else rng.random(3)
+        m.geom_rgba[g] = [*np.clip(np.asarray(mau[:3]) * rng.uniform(0.85, 1.15, 3), 0, 1), 1]
 
 
 def geom_lop(m):
@@ -139,11 +180,18 @@ def sinh_mot_phan(viec):
     from gap_do import GiaiIK
     ik = GiaiIK(m, khop)
     rng = np.random.default_rng(seed)
+    # màu gốc 3 cốc (material nếu có, không thì geom_rgba) để tô vật gây nhiễu
+    mau_coc = []
+    for c in LOP[:3]:
+        g = next(g for g, k in lop.items() if k == LOP.index(c))
+        mau_coc.append(m.mat_rgba[m.geom_matid[g]].copy() if m.geom_matid[g] >= 0 else m.geom_rgba[g].copy())
     for i in chi_so:
         mujoco.mj_resetData(m, d)
         rai_coc(m, d, rng, nguon)
         dat_tay(m, d, rng, khop, nguon, ik)
         doi_hinh_thuc(m, rng, goc)
+        mujoco.mj_forward(m, d)
+        dat_vat_nhieu(m, d, rng, mau_coc)
         mujoco.mj_forward(m, d)
         color, _ = cam.chup(d)
         r_seg.update_scene(d, cam.cam, cam.tuy_chon)
