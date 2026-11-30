@@ -13,7 +13,7 @@ Phím (bấm trong cửa sổ viewer):
     N       bật/tắt nhiễu camera mạnh (10 mm)
     E       bật/tắt lệch encoder 2° mọi khớp -> bản nâng cấp tự hiệu chỉnh lại
     C       chuyển bản nâng cấp <-> bản cũ (so sánh ngay trước mặt khách)
-    V       bật/tắt 3 khối cùng màu 3 cốc trên bàn: lọc màu HSV nhận nhầm khối là cốc, YOLO (--yolo) thì không
+    V       bật/tắt 6 khối nhiều cỡ, cùng màu 3 cốc trên bàn: lọc màu HSV nhận nhầm khối là cốc, YOLO (--yolo) thì không
 
 Tay cầm chơi game (nếu cắm, /dev/input/js*; xem tay_cam.py):
     Start   bật chế độ LÁI TAY (robot dừng tự xếp); bấm lại -> rải lại cốc, robot tự xếp từ đầu như phím R
@@ -49,7 +49,10 @@ LECH_ENCODER = 2.0      # độ
 SO_LAN_THU = 10         # mỗi cốc: số lần nhìn-gắp-đặt tối đa
 PHIM = {32: "space", ord("R"): "R", ord("1"): "1", ord("2"): "2", ord("3"): "3",
         ord("T"): "T", ord("N"): "N", ord("E"): "E", ord("C"): "C", ord("V"): "V"}
-KHOI_NHIEU = ["khoi_nhieu_1", "khoi_nhieu_2", "khoi_nhieu_3"]   # phím V; khối i cùng màu cốc i
+# phím V: khối gây nhiễu, khối i cùng màu cốc i % 3. Nửa cạnh (x, y, z) m, trong khoảng YOLO đã gặp khi
+# huấn luyện (bai_yolo/sinh_du_lieu.py). 3 khối đầu là bản cũ 5x5x10 cm.
+CO_KHOI = [(0.025, 0.025, 0.05)] * 3 + [(0.015, 0.015, 0.03), (0.035, 0.02, 0.025), (0.04, 0.04, 0.06)]
+KHOI_NHIEU = [f"khoi_nhieu_{i + 1}" for i in range(len(CO_KHOI))]
 KC_KHOI_DAT, KC_KHOI_DOI = 0.15, 0.13   # m: đặt khối cách tâm cốc >= 15 cm; cốc lăn tới < 13 cm thì dời khối
 
 
@@ -128,17 +131,17 @@ class Demo:
         else:
             spec = mujoco.MjSpec.from_file(str(X.XML_GOC))
             X.gan_camera(spec, "ban_tay")          # luôn gắn marker; bản cũ chỉ không dùng tới
-        for ten in KHOI_NHIEU:                     # phím V: khối 5x5x10 cm (cao hơn cốc), chỉ để nhìn
+        for ten, co in zip(KHOI_NHIEU, CO_KHOI):   # phím V: khối không va chạm, chỉ để nhìn
             b = spec.worldbody.add_body(name=ten, pos=[0, 0, -1])
-            b.add_geom(name=ten, type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.025, 0.025, 0.05],
-                       pos=[0, 0, 0.05], contype=0, conaffinity=0)
+            b.add_geom(name=ten, type=mujoco.mjtGeom.mjGEOM_BOX, size=list(co),
+                       pos=[0, 0, co[2]], contype=0, conaffinity=0)
         m = spec.compile()
         # giữ kích thước cảnh như model gốc: khối cất dưới sàn làm đổi stat.extent -> đổi znear/zfar camera
         # -> ảnh depth khác chút -> kết quả không còn khớp bản trước khi có phím V
         goc = self.C.tao_model() if piper else X.tao_model(nang_cap=True)
         m.stat.extent, m.stat.center[:] = goc.stat.extent, goc.stat.center
         for i, ten in enumerate(KHOI_NHIEU):       # tô cùng màu cốc (material nếu có)
-            g = m.geom(m.body(TEN_COC[i]).geomadr[0])
+            g = m.geom(m.body(TEN_COC[i % 3]).geomadr[0])
             m.geom_rgba[m.geom(ten).id] = m.mat_rgba[g.matid[0]] if g.matid[0] >= 0 else g.rgba
         return m
 
@@ -289,20 +292,29 @@ class Demo:
         coc = self.tam_coc() + [d.site_xpos[m.site("dich").id][:2].copy()]
         khoi = [m.body_pos[m.body(k).id][:2].copy() for k in KHOI_NHIEU
                 if k not in chi and m.body_pos[m.body(k).id][2] > -0.5]
-        r0, r1 = self.C.P.R_RAI if self.piper else (0.28, 0.5)
         for ten in chi:
             xy = None
             for _ in range(300 if self.co_khoi else 0):
-                r, g = self.rng.uniform(r0, r1), self.rng.uniform(-1.3, 0.2)
+                # khối chỉ cần camera trên cao thấy, không cần tay với tới -> rải rộng hơn vùng cốc
+                r, g = self.rng.uniform(0.2, 0.65), self.rng.uniform(-1.6, 1.2)
                 p = np.array([r * np.cos(g), r * np.sin(g)])
                 if all(np.linalg.norm(p - q) > KC_KHOI_DAT for q in coc) and \
-                        all(np.linalg.norm(p - q) > 0.08 for q in khoi) and (not self.piper or self.C.P.trong_khu(p)):
+                        all(np.linalg.norm(p - q) > 0.10 for q in khoi) and self.trong_anh(p):
                     xy = p
                     break
             if xy is not None:
                 khoi.append(xy)
             m.body_pos[m.body(ten).id] = [xy[0], xy[1], 0] if xy is not None else [0, 0, -1]
         mujoco.mj_kinematics(m, d)
+
+    def trong_anh(self, xy, le=40):
+        """Điểm xy trên mặt bàn nằm trong ảnh camera trên cao, cách mép >= le điểm ảnh."""
+        c, d = self.cam, self.d
+        q = d.cam_xmat[c.cam].reshape(3, 3).T @ (np.r_[xy, 0.0] - d.cam_xpos[c.cam])
+        if q[2] >= 0:
+            return False
+        u, v = c.cx + c.fx * q[0] / -q[2], c.cy - c.fy * q[1] / -q[2]
+        return le <= u <= 2 * c.cx - le and le <= v <= 2 * c.cy - le
 
     def tam_coc(self, ten=TEN_COC):
         """Tâm hình học các cốc (geom, không phải gốc body: cốc nằm đổ thì gốc ở miệng, thân dài 9 cm)."""
