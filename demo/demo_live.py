@@ -689,6 +689,7 @@ def main():
     ap.add_argument("--piper", action="store_true", help="dùng cánh tay AgileX PiPER (cần model Menagerie)")
     ap.add_argument("--quay", metavar="FILE.mp4", help="không cửa sổ: quay video dự phòng theo kịch bản cố định")
     ap.add_argument("--yolo", action="store_true", help="nhận dạng bằng YOLO (bai_yolo) thay cho lọc màu")
+    ap.add_argument("--khoi", action="store_true", help="bật sẵn 6 khối cùng màu cốc (như bấm phím V ngay từ đầu)")
     a = ap.parse_args()
     if a.yolo:                                   # nhận dạng bằng YOLO thay cho lọc màu (bai_yolo)
         sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "bai_yolo"))
@@ -696,6 +697,7 @@ def main():
         yolo_mat_na.bat_yolo()
 
     demo = Demo(xem=a.thu is None and a.quay is None, seed=a.seed, quay=a.quay, piper=a.piper)
+    demo.co_khoi = a.khoi
     thuc = sys.stdout
     sys.stdout = GhiTrangThai(demo, thuc)
     if a.quay:
