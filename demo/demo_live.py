@@ -13,6 +13,12 @@ Phím (bấm trong cửa sổ viewer):
     N       bật/tắt nhiễu camera mạnh (10 mm)
     E       bật/tắt lệch encoder 2° mọi khớp -> bản nâng cấp tự hiệu chỉnh lại
     C       chuyển bản nâng cấp <-> bản cũ (so sánh ngay trước mặt khách)
+    V       bật/tắt 6 khối nhiều cỡ, cùng màu 3 cốc trên bàn: lọc màu HSV nhận nhầm khối là cốc, YOLO (--yolo) thì không
+
+Tay cầm chơi game (nếu cắm, /dev/input/js*; xem tay_cam.py):
+    Start   bật chế độ LÁI TAY (robot dừng tự xếp); bấm lại -> rải lại cốc, robot tự xếp từ đầu như phím R
+    cần trái  tay tiến/lùi, trái/phải     cần phải (dọc)  lên/xuống     LB / RB  xoay cổ tay
+    nút 2   đóng kẹp                      nút 3  mở kẹp
 
 Các phím này trùng phím tắt hiển thị của viewer MuJoCo (T = trong suốt, C = điểm tiếp xúc, 1-3 = nhóm
 geom...). Demo tự trả các cờ hiển thị về như cũ, nên bấm phím không làm cảnh bị đổi.
@@ -36,12 +42,18 @@ from gap_do import KHOP_TAY  # noqa: E402
 from realsense import CameraRealSense  # noqa: E402
 from tu_hieu_chinh import tu_hieu_chinh  # noqa: E402
 from xep_coc import CAO, NGON_MO, TEN_COC, vi_tri_kim_tu_thap  # noqa: E402
+from tay_cam import TayCam  # noqa: E402
 
 NHIEU_THUONG, NHIEU_MANH = 0.002, 0.010
 LECH_ENCODER = 2.0      # độ
 SO_LAN_THU = 10         # mỗi cốc: số lần nhìn-gắp-đặt tối đa
 PHIM = {32: "space", ord("R"): "R", ord("1"): "1", ord("2"): "2", ord("3"): "3",
-        ord("T"): "T", ord("N"): "N", ord("E"): "E", ord("C"): "C"}
+        ord("T"): "T", ord("N"): "N", ord("E"): "E", ord("C"): "C", ord("V"): "V"}
+# phím V: khối gây nhiễu, khối i cùng màu cốc i % 3. Nửa cạnh (x, y, z) m, trong khoảng YOLO đã gặp khi
+# huấn luyện (bai_yolo/sinh_du_lieu.py). 3 khối đầu là bản cũ 5x5x10 cm.
+CO_KHOI = [(0.025, 0.025, 0.05)] * 3 + [(0.015, 0.015, 0.03), (0.035, 0.02, 0.025), (0.04, 0.04, 0.06)]
+KHOI_NHIEU = [f"khoi_nhieu_{i + 1}" for i in range(len(CO_KHOI))]
+KC_KHOI_DAT, KC_KHOI_DOI = 0.15, 0.13   # m: đặt khối cách tâm cốc >= 15 cm; cốc lăn tới < 13 cm thì dời khối
 
 
 class LechLon(Exception):
@@ -95,7 +107,7 @@ class Demo:
             self.cam_cotay = CameraRealSense(self.m, "realsense_cotay")
         self.lenh = []                            # phím chờ xử lý (viewer gọi từ luồng khác)
         self.tam_dung = False
-        self.nang_cap, self.nhieu_manh, self.lech_enc = True, False, False
+        self.nang_cap, self.nhieu_manh, self.lech_enc, self.co_khoi = True, False, False, False
         self.can_hieu_chinh = True
         self.bu = np.zeros(len(KHOP_TAY))
         self.so_lan = self.so_dat = 0
@@ -103,15 +115,35 @@ class Demo:
         self.da_xep, self.dang_cam = set(), None
         self.dem = 0
         self.viewer = self.mo_viewer() if xem else None
+        self.tay_cam = TayCam() if xem else None
+        if self.tay_cam is not None and self.tay_cam.co():
+            print(f"Tay cầm: {self.tay_cam.ten} (Start = lái tay)")
 
     def tao_model(self, piper):
         if piper:
-            # PiPER (bai_piper): cần model Menagerie; camera trên cao điều khiển, như xep_coc_piper_camera.py
+            # PiPER (bai_piper): cần model Menagerie; camera trên cao điều khiển, như xep_coc_piper_camera.tao_model
             sys.path.insert(0, str(GOC / "bai_piper"))
             import xep_coc_piper_camera as C
             self.C = C
-            return C.tao_model()
-        return X.tao_model(nang_cap=True)          # luôn gắn marker; bản cũ chỉ không dùng tới
+            spec = C.P.tao_spec()
+            X.gan_camera(spec, "link6", z_tai=0.0, kc=C.TayPiper.KC_MARKER)
+            C.gan_cam_cotay(spec)
+        else:
+            spec = mujoco.MjSpec.from_file(str(X.XML_GOC))
+            X.gan_camera(spec, "ban_tay")          # luôn gắn marker; bản cũ chỉ không dùng tới
+        for ten, co in zip(KHOI_NHIEU, CO_KHOI):   # phím V: khối không va chạm, chỉ để nhìn
+            b = spec.worldbody.add_body(name=ten, pos=[0, 0, -1])
+            b.add_geom(name=ten, type=mujoco.mjtGeom.mjGEOM_BOX, size=list(co),
+                       pos=[0, 0, co[2]], contype=0, conaffinity=0)
+        m = spec.compile()
+        # giữ kích thước cảnh như model gốc: khối cất dưới sàn làm đổi stat.extent -> đổi znear/zfar camera
+        # -> ảnh depth khác chút -> kết quả không còn khớp bản trước khi có phím V
+        goc = self.C.tao_model() if piper else X.tao_model(nang_cap=True)
+        m.stat.extent, m.stat.center[:] = goc.stat.extent, goc.stat.center
+        for i, ten in enumerate(KHOI_NHIEU):       # tô cùng màu cốc (material nếu có)
+            g = m.geom(m.body(TEN_COC[i % 3]).geomadr[0])
+            m.geom_rgba[m.geom(ten).id] = m.mat_rgba[g.matid[0]] if g.matid[0] >= 0 else g.rgba
+        return m
 
     def chuan_bi_quay(self, quay):
         """Renderer + camera + file video + font cho chế độ quay video."""
@@ -147,6 +179,8 @@ class Demo:
             self.lenh.append(PHIM[ma])
 
     def xu_ly(self):
+        if self.tay_cam is not None and 9 in self.tay_cam.doc() and getattr(self, "robot", None) is not None:
+            self.lai_tay()
         while self.lenh:
             self.lam(self.lenh.pop(0))
         while self.tam_dung and self.viewer is not None and self.viewer.is_running():
@@ -156,13 +190,75 @@ class Demo:
             self.viewer.sync()
             time.sleep(0.02)
         self.dem += 1
-        if self.piper and self.viewer is not None and self.dem % 125 == 0:
-            # Camera cổ tay PiPER: chỉ để xem (điều khiển dùng camera trên cao), hình trực tiếp ~4 lần/giây
+        if self.viewer is not None and self.dem % 125 == 0:
+            self.anh_truc_tiep()
+        if self.dem % 25 == 0:
+            if self.co_khoi:
+                self.tranh_khoi()
+            self.ve()
+
+    def lai_tay(self):
+        """Chế độ lái tay bằng tay cầm: cần analog dời đích TCP, IK (seed = góc hiện tại) ra góc khớp.
+        Thoát (Start) -> ChayLai: cảnh đã bị đổi nên robot chạy lại từ đầu."""
+        rb, tc, m, d = self.robot, self.tay_cam, self.m, self.d
+        print(">>> LÁI TAY bằng tay cầm (Start để thoát)")
+        ngon = d.ctrl[rb.act_ngon]
+        n = 10                                         # bước mô phỏng mỗi vòng
+        dt = n * m.opt.timestep
+        # Tư thế lúc bấm Start có thể không chúc xuống (vd. Q_CHO dựng đứng) -> IK bước nhỏ không tới được.
+        # Đi trong không gian khớp tới tư thế chúc xuống phía trước bàn rồi mới lái (không gọi rb.toi_khop:
+        # nó gọi buoc -> xu_ly -> đọc tay cầm lồng nhau).
+        p, goc = np.array([0.35, 0.0, 0.30]), np.pi / 2
+        q0, q1 = rb.q.copy(), rb.giai_ik_moi(p, [0.0, 1.0, 0.0])
+        for i in range(1, 101):
+            s = 3 * (i / 100) ** 2 - 2 * (i / 100) ** 3
+            d.ctrl[rb.act_tay] = rb.lenh_khop((1 - s) * q0 + s * q1)
+            for _ in range(n):
+                mujoco.mj_step(m, d)
+                if not rb.nhip(d):
+                    raise SystemExit(0)
+        rb.q = q1
+        while self.viewer.is_running():
+            bam = tc.doc()
+            if 9 in bam or not tc.co():
+                print(">>> Thoát lái tay -> chạy lại từ đầu")
+                raise ChayLai()
+            v = np.array([-tc.truc_chet(1), -tc.truc_chet(0), -tc.truc_chet(3)]) * [0.15, 0.15, 0.10]
+            p_moi = p + v * dt
+            p_moi[2] = max(p_moi[2], 0.02)
+            goc_moi = goc + (tc.nut[5] - tc.nut[4]) * 1.0 * dt
+            y = np.array([np.cos(goc_moi), np.sin(goc_moi), 0.0])
+            q, ss = rb.ik.giai(rb.q, p_moi, y)
+            if ss < 5e-3:                              # ngoài tầm với -> đứng yên chỗ cũ
+                rb.q, p, goc = q, p_moi, goc_moi
+            if tc.nut[1]:
+                ngon = rb.NGON_DONG
+            if tc.nut[2]:
+                ngon = rb.NGON_MO
+            d.ctrl[rb.act_tay] = rb.lenh_khop(rb.q)
+            d.ctrl[rb.act_ngon] = ngon
+            for _ in range(n):
+                mujoco.mj_step(m, d)
+                if not rb.nhip(d):
+                    raise SystemExit(0)
+            self.trang_thai = "LAI TAY: can trai/phai di chuyen, LB/RB xoay, nut 2/3 kep/mo, Start thoat"
+            self.dem += 1
+            if self.dem % 125 == 0:
+                self.anh_truc_tiep()
+            if self.dem % 5 == 0:
+                self.ve()
+
+    def anh_truc_tiep(self):
+        """Ô camera trực tiếp ~4 lần/giây. Cổ tay PiPER: luôn (chỉ để xem, điều khiển dùng camera trên cao).
+        Trên cao: chỉ tới lần chụp đầu (sau tự hiệu chỉnh); từ đó ô này là ảnh chụp có khoanh cốc."""
+        if self.piper:
             c = self.cam_cotay
             c.r_mau.update_scene(self.d, c.cam, c.tuy_chon)
             self.anh_cotay = self.C.anh_nho(c.r_mau.render(), {}, "CAMERA CO TAY")
-        if self.dem % 25 == 0:
-            self.ve()
+        if self.anh_cuoi is None or getattr(self, "anh_cao_truc_tiep", False):
+            c = self.cam
+            c.r_mau.update_scene(self.d, c.cam, c.tuy_chon)
+            self.anh_cuoi, self.anh_cao_truc_tiep = self.anh_camera(c.r_mau.render(), {}), True
 
     def lam(self, k):
         """Xử lý một phím (xem docstring đầu file)."""
@@ -184,6 +280,55 @@ class Demo:
             self.doi_lech_encoder()
         elif k == "C":
             self.doi_ban()
+        elif k == "V":
+            self.co_khoi = not self.co_khoi
+            self.dat_khoi()
+            print(f">>> Khối cùng màu cốc: {'BẬT' if self.co_khoi else 'tắt'}")
+
+    def dat_khoi(self, chi=KHOI_NHIEU):
+        """Đặt các khối gây nhiễu `chi` vào chỗ trống (tránh cốc, khu xếp tháp, các khối còn lại),
+        hoặc cất xuống dưới sàn nếu đang tắt."""
+        m, d = self.m, self.d
+        coc = self.tam_coc() + [d.site_xpos[m.site("dich").id][:2].copy()]
+        khoi = [m.body_pos[m.body(k).id][:2].copy() for k in KHOI_NHIEU
+                if k not in chi and m.body_pos[m.body(k).id][2] > -0.5]
+        for ten in chi:
+            xy = None
+            for _ in range(300 if self.co_khoi else 0):
+                # khối chỉ cần camera trên cao thấy, không cần tay với tới -> rải rộng hơn vùng cốc
+                r, g = self.rng.uniform(0.2, 0.65), self.rng.uniform(-1.6, 1.2)
+                p = np.array([r * np.cos(g), r * np.sin(g)])
+                if all(np.linalg.norm(p - q) > KC_KHOI_DAT for q in coc) and \
+                        all(np.linalg.norm(p - q) > 0.10 for q in khoi) and self.trong_anh(p):
+                    xy = p
+                    break
+            if xy is not None:
+                khoi.append(xy)
+            m.body_pos[m.body(ten).id] = [xy[0], xy[1], 0] if xy is not None else [0, 0, -1]
+        mujoco.mj_kinematics(m, d)
+
+    def trong_anh(self, xy, le=40):
+        """Điểm xy trên mặt bàn nằm trong ảnh camera trên cao, cách mép >= le điểm ảnh."""
+        c, d = self.cam, self.d
+        q = d.cam_xmat[c.cam].reshape(3, 3).T @ (np.r_[xy, 0.0] - d.cam_xpos[c.cam])
+        if q[2] >= 0:
+            return False
+        u, v = c.cx + c.fx * q[0] / -q[2], c.cy - c.fy * q[1] / -q[2]
+        return le <= u <= 2 * c.cx - le and le <= v <= 2 * c.cy - le
+
+    def tam_coc(self, ten=TEN_COC):
+        """Tâm hình học các cốc (geom, không phải gốc body: cốc nằm đổ thì gốc ở miệng, thân dài 9 cm)."""
+        return [self.d.geom_xpos[self.m.body(c).geomadr[0]][:2].copy() for c in ten]
+
+    def tranh_khoi(self):
+        """Cốc chưa xếp lăn / bị dời tới sát khối (khối không va chạm: cốc lọt vào trong, mặt khối che mặt cốc,
+        robot gắp vào khối) -> dời khối đó đi chỗ khác. Khối chỉ là nhiễu thị giác, không được thành vật cản."""
+        coc = self.tam_coc([c for c in TEN_COC if c not in self.da_xep and c != self.dang_cam])
+        gan = [k for k in KHOI_NHIEU if self.m.body_pos[self.m.body(k).id][2] > -0.5
+               and any(np.linalg.norm(self.m.body_pos[self.m.body(k).id][:2] - q) < KC_KHOI_DOI for q in coc)]
+        if gan:
+            self.dat_khoi(gan)
+            print(f">>> Cốc lăn sát khối -> dời {len(gan)} khối ra chỗ trống")
 
     def khach_doi_coc(self, ten):
         m, d = self.m, self.d
@@ -262,6 +407,8 @@ class Demo:
             "LECH 2 do" if self.lech_enc else "chuan",
             f"{self.so_dat}/{self.so_lan} lan dat"])
         phim = "Space dung | R chay lai | 1 2 3 doi coc | T lam do coc | N nhieu | E encoder | C cu/moi"
+        if self.tay_cam is not None and self.tay_cam.co():
+            phim += " | tay cam: Start lai tay"
         v.set_texts([(None, mujoco.mjtGridPos.mjGRID_TOPLEFT, trai, phai),
                      (None, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT, phim, None)])
         o = [a for a in (anh if anh is not None else self.anh_cuoi, getattr(self, "anh_cotay", None))
@@ -294,7 +441,7 @@ class Demo:
         ghi = []
         thay = X.nhin(self.robot, self.cam, ghi)
         if self.viewer is not None or self.ghi is not None:
-            self.anh_cuoi = self.anh_camera(ghi[-1][0], thay)
+            self.anh_cuoi, self.anh_cao_truc_tiep = self.anh_camera(ghi[-1][0], thay), False
             self.ve(self.anh_cuoi)
         return thay
 
@@ -359,6 +506,8 @@ class Demo:
             a = m.joint(m.body(c).jntadr[0]).qposadr[0]
             d.qpos[a:a + 2] = p
         mujoco.mj_forward(m, d)
+        if self.co_khoi:                               # rải lại cốc: dời khối theo, tránh chồng lên cốc mới
+            self.dat_khoi()
 
     def tao_robot(self):
         """Robot mới cho lần chạy này (giữ bộ bù đã hiệu chỉnh), hẹn sẵn các phím phá."""
@@ -539,9 +688,16 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--piper", action="store_true", help="dùng cánh tay AgileX PiPER (cần model Menagerie)")
     ap.add_argument("--quay", metavar="FILE.mp4", help="không cửa sổ: quay video dự phòng theo kịch bản cố định")
+    ap.add_argument("--yolo", action="store_true", help="nhận dạng bằng YOLO (bai_yolo) thay cho lọc màu")
+    ap.add_argument("--khoi", action="store_true", help="bật sẵn 6 khối cùng màu cốc (như bấm phím V ngay từ đầu)")
     a = ap.parse_args()
+    if a.yolo:                                   # nhận dạng bằng YOLO thay cho lọc màu (bai_yolo)
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "bai_yolo"))
+        import yolo_mat_na
+        yolo_mat_na.bat_yolo()
 
     demo = Demo(xem=a.thu is None and a.quay is None, seed=a.seed, quay=a.quay, piper=a.piper)
+    demo.co_khoi = a.khoi
     thuc = sys.stdout
     sys.stdout = GhiTrangThai(demo, thuc)
     if a.quay:

@@ -140,12 +140,20 @@ class Demo:
             time.sleep(0.02)
         self.dem += 1
         if self.viewer is not None and self.dem % 125 == 0:
-            # Camera cổ tay PiPER: chỉ để xem (điều khiển dùng camera trên cao), hình trực tiếp ~4 lần/giây
-            c = self.cam_cotay
-            c.r_mau.update_scene(self.d, c.cam, c.tuy_chon)
-            self.anh_cotay = self.C.anh_nho(c.r_mau.render(), {}, "CAMERA CO TAY")
+            self.anh_truc_tiep()
         if self.dem % 25 == 0:
             self.ve()
+
+    def anh_truc_tiep(self):
+        """Ô camera trực tiếp ~4 lần/giây. Cổ tay: luôn (chỉ để xem, điều khiển dùng camera trên cao).
+        Trên cao: chỉ tới lần chụp đầu (sau tự hiệu chỉnh); từ đó ô này là ảnh chụp có khoanh cốc."""
+        c = self.cam_cotay
+        c.r_mau.update_scene(self.d, c.cam, c.tuy_chon)
+        self.anh_cotay = self.C.anh_nho(c.r_mau.render(), {}, "CAMERA CO TAY")
+        if self.anh_cuoi is None or getattr(self, "anh_cao_truc_tiep", False):
+            c = self.cam
+            c.r_mau.update_scene(self.d, c.cam, c.tuy_chon)
+            self.anh_cuoi, self.anh_cao_truc_tiep = self.anh_camera(c.r_mau.render(), {}), True
 
     def lam(self, k):
         """Xử lý một phím (xem docstring đầu file)."""
@@ -271,7 +279,7 @@ class Demo:
         ghi = []
         thay = X.nhin(self.robot, self.cam, ghi)
         if self.viewer is not None or self.ghi is not None:
-            self.anh_cuoi = self.anh_camera(ghi[-1][0], thay)
+            self.anh_cuoi, self.anh_cao_truc_tiep = self.anh_camera(ghi[-1][0], thay), False
             self.ve(self.anh_cuoi)
         return thay
 
