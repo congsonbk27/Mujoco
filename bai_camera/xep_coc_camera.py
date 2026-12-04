@@ -169,7 +169,10 @@ class RoBot:
             self.d.ctrl[self.act_ngon] = (1 - s) * self.ngon + s * ngon
             self.buoc(bdk)
         self.q, self.ngon = np.array(q_dich, float), ngon
-        # cập nhật vị trí/hướng TCP tương ứng q_dich (động học thuận trên MjData của IK)
+        self.cap_nhat_tcp()
+
+    def cap_nhat_tcp(self):
+        """Vị trí/hướng TCP tương ứng self.q (động học thuận trên MjData của IK)."""
         self.ik.d.qpos[self.ik.qadr] = self.q
         mujoco.mj_kinematics(self.m, self.ik.d)
         self.p = self.ik.d.site_xpos[self.tcp].copy()

@@ -48,8 +48,7 @@ class MatNaYolo:
                                retina_masks=True, verbose=False)[0]
         if r.masks is None:
             return kq
-        mn = r.masks.data.cpu().numpy() > 0.5
-        hsv_marker = nhan_dang.mat_na_hsv(color)["marker"] if CACH_MARKER == "lai" else None          # N x H x W (retina_masks: đúng cỡ ảnh gốc)
+        mn = r.masks.data.cpu().numpy() > 0.5          # N x H x W (retina_masks: đúng cỡ ảnh gốc)
         for k, tin, hop, m in zip(r.boxes.cls.cpu().numpy().astype(int), r.boxes.conf.cpu().numpy(),
                                   r.boxes.xyxy.cpu().numpy(), mn):
             if tin < NGUONG_TIN_CAY[LOP[k]]:
@@ -61,7 +60,8 @@ class MatNaYolo:
                 m = np.zeros((H, W), bool)
                 v0, v1 = max(int(y0) - NOI_HOP, 0), min(int(np.ceil(y1)) + NOI_HOP, H)
                 u0, u1 = max(int(x0) - NOI_HOP, 0), min(int(np.ceil(x1)) + NOI_HOP, W)
-                m[v0:v1, u0:u1] = hsv_marker[v0:v1, u0:u1]
+                # lọc màu từng điểm ảnh: chỉ cần tính trong hộp (cả ảnh 640x480 tốn ~20 ms mỗi lần)
+                m[v0:v1, u0:u1] = nhan_dang.mat_na_hsv(color[v0:v1, u0:u1])["marker"]
             kq[LOP[k]] |= m                                 # nhiều vùng cùng lớp (2 marker) -> gộp, như HSV
         return kq
 

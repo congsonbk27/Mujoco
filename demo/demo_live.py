@@ -43,6 +43,7 @@ from realsense import CameraRealSense  # noqa: E402
 from tu_hieu_chinh import tu_hieu_chinh  # noqa: E402
 from xep_coc import CAO, NGON_MO, TEN_COC, vi_tri_kim_tu_thap  # noqa: E402
 from tay_cam import TayCam  # noqa: E402
+from giam_sat import CanhDoi, GiamSat  # noqa: E402
 
 NHIEU_THUONG, NHIEU_MANH = 0.002, 0.010
 LECH_ENCODER = 2.0      # độ
@@ -54,6 +55,7 @@ PHIM = {32: "space", ord("R"): "R", ord("1"): "1", ord("2"): "2", ord("3"): "3",
 CO_KHOI = [(0.025, 0.025, 0.05)] * 3 + [(0.015, 0.015, 0.03), (0.035, 0.02, 0.025), (0.04, 0.04, 0.06)]
 KHOI_NHIEU = [f"khoi_nhieu_{i + 1}" for i in range(len(CO_KHOI))]
 KC_KHOI_DAT, KC_KHOI_DOI = 0.15, 0.13   # m: đặt khối cách tâm cốc >= 15 cm; cốc lăn tới < 13 cm thì dời khối
+SAI_SO_NGON = 1e-6      # lệnh ngón cách NGON_MO ít hơn mức này = kẹp đang mở hẳn (không đang đóng / đang kẹp)
 
 
 class LechLon(Exception):
@@ -103,6 +105,9 @@ class Demo:
         self.rng = np.random.default_rng(seed)
         self.seed = seed
         self.cam = CameraRealSense(self.m, seed=seed)
+        self.giam_sat = GiamSat(self.m, self.cam, seed)
+        self.pha = None                           # việc tay đang làm: "gap", "cam", "dung", "hieu_chinh" hoặc None
+        self.dang_dung = None                     # cốc đang được dựng lại
         if piper:
             self.cam_cotay = CameraRealSense(self.m, "realsense_cotay")
         self.lenh = []                            # phím chờ xử lý (viewer gọi từ luồng khác)
@@ -196,6 +201,32 @@ class Demo:
             if self.co_khoi:
                 self.tranh_khoi()
             self.ve()
+        self.buoc_giam_sat()
+
+    def buoc_giam_sat(self):
+        """Giám sát camera giữa 2 lần nhìn (chỉ bản nâng cấp), ở mọi việc tay đang làm: theo dõi cốc chưa xếp,
+        trừ cốc đang cầm và cốc đang dựng. Chỉ khi đang tiến tới cốc với kẹp mở hẳn mới được ngắt (GiamSat
+        ném CanhDoi); lúc khác chỉ báo, robot làm xong việc đang làm rồi lần nhìn sau xử lý."""
+        rb = getattr(self, "robot", None)
+        if rb is None or not self.nang_cap:
+            return
+        gap = self.pha == "gap"
+        theo_doi = [c for c in TEN_COC if c not in self.da_xep and c != self.dang_dung and (gap or c != self.dang_cam)]
+        duoc_ngat = gap and abs(self.d.ctrl[rb.act_ngon] - rb.NGON_MO) < SAI_SO_NGON
+        so_cu = len(self.giam_sat.su_kien)
+        try:
+            self.giam_sat.buoc(self.d, theo_doi, self.dang_cam if gap else None, duoc_ngat)
+        finally:
+            if len(self.giam_sat.su_kien) > so_cu:
+                self.hien_khung_giam_sat()
+
+    def hien_khung_giam_sat(self):
+        """Khung giám sát vừa báo sự kiện: hiện lên ô camera (khoanh đỏ cốc nằm), như ảnh của một lần nhìn."""
+        if self.viewer is None and self.ghi is None:
+            return
+        color, thay = self.giam_sat.khung_cuoi
+        self.anh_cuoi, self.anh_cao_truc_tiep = self.anh_camera(color, thay), False
+        self.ve(self.anh_cuoi)
 
     def lai_tay(self):
         """Chế độ lái tay bằng tay cầm: cần analog dời đích TCP, IK (seed = góc hiện tại) ra góc khớp.
@@ -440,6 +471,7 @@ class Demo:
     def nhin(self):
         ghi = []
         thay = X.nhin(self.robot, self.cam, ghi)
+        self.giam_sat.cap_nhat(ghi[-1][0], ghi[-1][1], thay)
         if self.viewer is not None or self.ghi is not None:
             self.anh_cuoi, self.anh_cao_truc_tiep = self.anh_camera(ghi[-1][0], thay), False
             self.ve(self.anh_cuoi)
@@ -468,6 +500,15 @@ class Demo:
 
     def dung_coc(self, ten, t, khac=()):
         print(f"Thấy {ten} NẰM ĐỔ -> dựng lại (xoay bàn tay 90 độ)")
+        self.pha, self.dang_dung = "dung", ten
+        self.giam_sat.quen(ten)                        # cốc này sắp đứng ở chỗ mới: mốc cũ không còn đúng
+        try:
+            self.dung_coc_nam(t, khac)
+        finally:
+            self.pha, self.dang_dung = None, None
+
+    def dung_coc_nam(self, t, khac):
+        """Các động tác dựng một cốc nằm (thấy ở t) lên."""
         rb = self.robot
         if self.piper:                                 # PiPER: nghiêng ±45° (cổ tay chỉ ±70°), xem bai_piper
             self.C.dung_coc(rb, t["mieng"], t["truc"], khac)
@@ -529,7 +570,11 @@ class Demo:
         # phải lệch thật -> ghi đè lên bộ bù làm sai số cộng dồn mỗi lần bấm E (2 -> 4 -> 7 độ...).
         rb.bu[:] = 0
         self.cam.R_sua, self.cam.t_sua = np.eye(3), np.zeros(3)
-        delta = tu_hieu_chinh(rb, self.cam)[0]
+        self.pha = "hieu_chinh"
+        try:
+            delta = tu_hieu_chinh(rb, self.cam)[0]
+        finally:
+            self.pha = None
         if delta is not None and np.degrees(np.abs(delta)).max() < 6:
             self.bu = rb.bu.copy()
             print(f"Tự hiệu chỉnh xong: lệch encoder {np.round(np.degrees(delta), 1)} độ")
@@ -552,12 +597,18 @@ class Demo:
             return False
         self.dang_cam = ten
         p_gap = thay[ten]["goc"]
+        self.pha = "gap"
         try:
             if not X.gap(rb, p_gap, self.nang_cap, self.cam, self.bao_lech_lon()):
                 return False
         except LechLon:
             self.can_hieu_chinh = True            # tay đang trống -> vòng thử sau hiệu chỉnh ngay
             return False
+        except CanhDoi as e:
+            self.nhac_tay_trong(rb, e)
+            return False
+        finally:
+            self.pha = "cam"
         p_dat = dich[i]
         if ten == "coc3" and "coc1" in thay and "coc2" in thay:
             p_dat = (thay["coc1"]["goc"] + thay["coc2"]["goc"]) / 2 + np.array([0, 0, CAO])
@@ -582,6 +633,17 @@ class Demo:
             raise LechLon()
         return bao
 
+    def nhac_tay_trong(self, rb, e):
+        """Ngắt giữa lúc tiến tới cốc (tay trống, kẹp mở): lấy lại tư thế từ encoder (động tác bị ngắt
+        nên rb.q / rb.p chưa cập nhật), rồi nhấc thẳng lên độ cao di chuyển nếu đang thấp hơn."""
+        self.pha = None
+        print(f"    -> ngắt: {e.ten} {'đổ' if e.loai == 'do' else 'bị dời'}, nhấc tay lên rồi nhìn lại")
+        rb.q = rb.doc_encoder() + rb.bu
+        rb.cap_nhat_tcp()
+        rb.ngon = rb.NGON_MO
+        if rb.p[2] < rb.Z_DI:
+            rb.toi([rb.p[0], rb.p[1], rb.Z_DI], rb.NGON_MO, T=0.8)
+
     def tra_coc(self, rb, p):
         """Đặt cốc đang cầm về vị trí p, nhả kẹp, nhấc tay lên."""
         x, y, z = p
@@ -603,7 +665,7 @@ class Demo:
                 print(f"Cốc ngoài tầm với ({e}) -> nhìn lại")
                 rb.toi(rb.p + [0, 0, 0.05], NGON_MO, T=0.5)
             finally:
-                self.dang_cam = None
+                self.dang_cam, self.pha = None, None
         print(f"Không xếp được {ten} sau {SO_LAN_THU} lần")
         return False
 
@@ -614,6 +676,7 @@ class Demo:
         self.tam = self.d.site_xpos[self.m.site("dich").id][:2].copy()
         dich = vi_tri_kim_tu_thap(self.tam, np.array([1.0, 0.0, 0.0]))
         self.da_xep, self.dang_cam = set(), None
+        self.giam_sat.bat_dau_luot()
         for i, ten in enumerate(TEN_COC):
             if not self.xep_mot_coc(rb, i, ten, dich):
                 return False

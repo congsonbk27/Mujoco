@@ -122,11 +122,12 @@ def coc_nam(p):
             "goc": np.array([*mieng_xy, 0.0])}
 
 
-def tim_coc(cam, color, depth, so_diem_toi_thieu=40):
+def tim_coc(cam, color, depth, so_diem_toi_thieu=40, mat_na_san=None):
     """Trả về dict: tên cốc -> {'goc': vị trí gốc cốc (tâm vành miệng) [x,y,z], 'so_diem': n, 'uv': (u,v)}.
-    Cốc không thấy (bị che / ngoài khung hình) sẽ không có trong dict."""
+    Cốc không thấy (bị che / ngoài khung hình) sẽ không có trong dict.
+    mat_na_san: mặt nạ đã tính sẵn cho ảnh này (tránh chạy bộ nhận dạng 2 lần trên cùng một ảnh)."""
     ket_qua = {}
-    for ten, mask in mat_na(color).items():
+    for ten, mask in (mat_na(color) if mat_na_san is None else mat_na_san).items():
         if ten == "marker":
             continue
         mask = mask & (depth > 0)                 # bỏ điểm ảnh không đo được depth
