@@ -4,6 +4,8 @@ so đích với vị trí THẬT trong mô phỏng: đích gần cốc thật n�
     MUJOCO_GL=egl python bai_yolo/chan_doan_gap.py --seed 3 [--bo HSV|YOLO] [--khong-khoi]
 
 In các dòng "GAP-CHECK ..."; đích cách cốc thật gần nhất > NGUONG_NHAM thì in "NHAM" (và nói khối nào gần hơn).
+Cuối lượt in một dòng "DO-TRE ..." cho mỗi lần cốc bị làm đổ: lúc đổ, lúc robot phát hiện (lần nhìn rõ hoặc
+bộ giám sát demo/giam_sat.py nếu có), độ trễ, và lúc bắt đầu dựng cốc đó (giây mô phỏng).
 """
 
 import argparse
@@ -16,6 +18,7 @@ GOC = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(GOC / "demo"), str(GOC / "bai_camera"), str(GOC / "bai_yolo")]
 
 NGUONG_NHAM = 0.03       # m: đích cách mọi cốc thật > 3 cm = gắp nhầm
+TEN_COC = ["coc1", "coc2", "coc3"]
 
 
 def vi_tri_that(demo):
@@ -50,6 +53,83 @@ def gan_bo_do(demo):
         return dung_goc(rb, mieng, *a, **k)
 
     X.gap, demo.C.dung_coc = gap, dung
+
+
+class DoTre:
+    """Ghi lúc cốc bị đổ, lúc phát hiện và lúc bắt đầu dựng, để đo độ trễ phát hiện."""
+
+    def __init__(self, demo):
+        self.demo, self.lan_do = demo, []    # mỗi phần tử: {'ten', 't_do', 't_thay', 'nguon', 't_dung'}
+
+    def gan(self, demo_live):
+        """Bọc dat_coc_nam (phím T), Demo.nhin và Demo.dung_coc của demo."""
+        demo = self.demo
+        goc_do, goc_nhin, goc_dung = demo_live.dat_coc_nam, demo.nhin, demo.dung_coc
+
+        def dat_coc_nam(m, d, ten, *a, **k):
+            self.lan_do.append({"ten": ten, "t_do": d.time, "t_thay": None, "nguon": None, "t_dung": None})
+            return goc_do(m, d, ten, *a, **k)
+
+        def nhin():
+            thay = goc_nhin()
+            for ten, t in thay.items():
+                if t.get("nam"):
+                    self.phat_hien(ten, demo.d.time, "nhin")
+            return thay
+
+        def dung_coc(ten, *a, **k):
+            for x in self.cho(ten):
+                if x["t_dung"] is None:
+                    x["t_dung"] = demo.d.time
+            return goc_dung(ten, *a, **k)
+
+        demo_live.dat_coc_nam, demo.nhin, demo.dung_coc = dat_coc_nam, nhin, dung_coc
+
+    def cho(self, ten):
+        """Các lần đổ cốc `ten`."""
+        return [x for x in self.lan_do if x["ten"] == ten]
+
+    def phat_hien(self, ten, t, nguon):
+        for x in self.cho(ten):
+            if x["t_thay"] is None and t >= x["t_do"]:
+                x["t_thay"], x["nguon"] = t, nguon
+
+    def in_ket_qua(self):
+        """Gộp sự kiện của bộ giám sát (nếu demo có) rồi in một dòng DO-TRE cho mỗi lần đổ."""
+        for t, loai, ten in getattr(getattr(self.demo, "giam_sat", None), "su_kien", []):
+            if loai == "do":
+                for x in self.cho(ten):
+                    if x["t_do"] <= t and (x["t_thay"] is None or t < x["t_thay"]):
+                        x["t_thay"], x["nguon"] = t, "giam_sat"
+        for x in self.lan_do:
+            tre = None if x["t_thay"] is None else x["t_thay"] - x["t_do"]
+            dung = None if x["t_dung"] is None else x["t_dung"] - x["t_do"]
+            print(f"DO-TRE {x['ten']} t_do={x['t_do']:.2f} tre={'-' if tre is None else f'{tre:.2f}'} "
+                  f"nguon={x['nguon'] or '-'} dung_sau={'-' if dung is None else f'{dung:.2f}'}")
+
+
+def kiem_su_that(demo):
+    """Bọc bộ giám sát (nếu demo có): mỗi lần nó báo, in sự thật trong mô phỏng ("GS-THAT ..."):
+    cốc có thật sự nằm không, đã dời thật bao xa so với lúc nhìn rõ gần nhất."""
+    gs = getattr(demo, "giam_sat", None)
+    if gs is None:
+        return
+    moc = {}
+    goc_cap_nhat, goc_kiem_tra = gs.cap_nhat, gs.kiem_tra
+
+    def cap_nhat(*a, **k):
+        moc.update({c: xy for c, xy in zip(TEN_COC, demo.tam_coc())})
+        return goc_cap_nhat(*a, **k)
+
+    def kiem_tra(d, *a, **k):
+        moi = goc_kiem_tra(d, *a, **k)
+        for loai, ten, *_ in moi:
+            nam = demo.d.xmat[demo.m.body(ten).id][8] < 0.7      # trục z cốc lệch > 45° so với phương đứng
+            doi = np.linalg.norm(dict(zip(TEN_COC, demo.tam_coc()))[ten] - moc.get(ten, np.zeros(2)))
+            print(f"GS-THAT t={d.time:.1f} bao={loai} {ten}: nam_that={nam} doi_that={doi * 1000:.0f} mm pha={demo.pha}")
+        return moi
+
+    gs.cap_nhat, gs.kiem_tra = cap_nhat, kiem_tra
 
 
 def hen_nhieu_phim(demo, rb):
@@ -87,12 +167,16 @@ def main():
     demo = demo_live.Demo(xem=False, seed=a.seed, piper=True)
     demo.co_khoi = not a.khong_khoi
     gan_bo_do(demo)
+    do_tre = DoTre(demo)
+    do_tre.gan(demo_live)
+    kiem_su_that(demo)
     if a.phim_khach:
         demo.co_khoi = False
         demo.hen_phim = lambda rb: hen_phim_khach(demo, rb, a.bo_phim)
     elif a.nhieu_phim:
         demo.hen_phim = lambda rb: hen_nhieu_phim(demo, rb)
     demo.chay(1, tu_bam=True)
+    do_tre.in_ket_qua()
     print(f"\nTHỬ 1 LẦN: đạt {demo.so_dat}/{demo.so_lan}")
 
 
