@@ -27,6 +27,7 @@ python demo/kiem_tra_may.py              # demo-machine check (realtime factor, 
 ```
 
 - Headless rendering on a server: `export MUJOCO_GL=egl`. Do **not** set it when opening the viewer.
+- **RAM limit when running in parallel:** the dev machine has 15 GB RAM. One PiPER + YOLO episode process uses ~3–3.5 GB (more with the 6 distractor blocks, `V`). 4 parallel processes ran out of memory, and the OOM killer killed both the test and VS Code (Claude Code extension) twice; it looked like "VS Code disconnects after sleep". Use at most 2 parallel processes for PiPER/YOLO runs, check with `free -g` before launching, and look for `Out of memory` in `journalctl -b` if VS Code dies unexpectedly.
 - Regression check for refactors: run scenarios with a fixed seed before and after and `diff` the printed logs; they should match line for line. PiPER camera scripts without `--ngau-nhien` seed their RNG from `None`, so they differ run to run.
 - PiPER lessons need the Menagerie model, which is gitignored: `git clone --depth 1 https://github.com/google-deepmind/mujoco_menagerie bai_piper/mujoco_menagerie`.
 
