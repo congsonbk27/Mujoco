@@ -29,3 +29,5 @@ bai_yolo/du_lieu_thu/
 
 # Dữ liệu học bắt chước SO-101 (sinh lại bằng bai_so101/thu_du_lieu.py)
 bai_so101/du_lieu/
+bai_so101/du_lieu_lerobot/
+bai_so101/train_act*
