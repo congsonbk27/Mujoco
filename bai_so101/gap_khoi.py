@@ -23,9 +23,17 @@ DICH = np.array([0.20, -0.12])    # tâm ô đích trên bàn
 KEP_MO, KEP_DONG = 0.6, 0.05      # góc khớp kẹp: mở ~6 cm, đóng ~2 cm (siết nhẹ; siết mạnh làm khối trượt)
 Z_TREN = 0.08                     # độ cao đi lại phía trên khối
 Z_KEP = CANH / 2                  # điểm kẹp trùng tâm khối
+# Tư thế gập gọn chờ việc: tổng mômen giữ 0,53 Nm, so với 1,19 Nm khi đứng thẳng (q = 0).
+# Tắt hẳn động cơ ở tư thế này thì tay chỉ rũ ~0,1 rad rồi nằm yên trên bàn.
+Q_GAP = np.array([0.0, -1.65, 1.55, 1.0, 0.0])
 
 
 def tao_model(tron, xy, goc):
+    m = tao_spec(tron, xy, goc).compile()
+    return m, mujoco.MjData(m)
+
+
+def tao_spec(tron, xy, goc):
     sp = mujoco.MjSpec.from_file(str(MODEL))
     w = sp.worldbody
     # Điểm kẹp: gripperframe có sẵn nằm lệch ~2 cm khỏi hàm cố định, hạ xuống là hàm cố định
@@ -50,8 +58,7 @@ def tao_model(tron, xy, goc):
         g.type, g.size = mujoco.mjtGeom.mjGEOM_BOX, [CANH / 2] * 3
     w.add_geom(name="o_dich", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.025, 0.025, 0.0005],
                pos=[*DICH, 0.0005], rgba=[0.1, 0.8, 0.2, 0.5], contype=0, conaffinity=0)
-    m = sp.compile()
-    return m, mujoco.MjData(m)
+    return sp
 
 
 class Tay:
@@ -118,22 +125,18 @@ def goc_ham_gan(goc_khoi, q_pan):
     return goc_khoi + k * np.pi / 2
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--xem", action="store_true")
-    ap.add_argument("--tron", action="store_true", help="khối trụ tròn thay cho khối vuông")
-    ap.add_argument("--ngau-nhien", type=int, metavar="SEED")
-    a = ap.parse_args()
+def vi_tri_khoi(seed=None):
+    """Vị trí (x, y) và góc xoay của khối: cố định, hoặc ngẫu nhiên trong tầm với theo seed."""
+    if seed is None:
+        return np.array([0.22, 0.08]), 0.3
+    rng = np.random.default_rng(seed)
+    r, phi = rng.uniform(0.17, 0.27), rng.uniform(-0.2, 0.9)
+    return np.array([r * np.cos(phi), r * np.sin(phi)]), rng.uniform(-np.pi, np.pi)
 
-    xy, goc = np.array([0.22, 0.08]), 0.3
-    if a.ngau_nhien is not None:
-        rng = np.random.default_rng(a.ngau_nhien)
-        r, phi = rng.uniform(0.17, 0.27), rng.uniform(-0.2, 0.9)
-        xy, goc = np.array([r * np.cos(phi), r * np.sin(phi)]), rng.uniform(-np.pi, np.pi)
 
-    m, d = tao_model(a.tron, xy, goc)
-    viewer = mujoco.viewer.launch_passive(m, d) if a.xem else None
-    tay = Tay(m, d, viewer)
+def gap_dat(tay):
+    """Gắp khối đặt vào ô đích rồi gập gọn tay (Q_GAP)."""
+    m, d = tay.m, tay.d
     tay.ctrl[5] = KEP_MO
     tay.chay(0.5)
 
@@ -162,12 +165,33 @@ def main():
         if sai > 2e-3:
             print(f"  IK không tới được (sai {sai * 1000:.1f} mm)")
         tay.toi(q, 1.0 if ten == "hạ xuống" else 1.5)
-    tay.toi(np.zeros(5))
+    print("gập gọn tay")
+    tay.toi(np.zeros(5))           # qua tư thế đứng thẳng trước, tránh quét tay qua khối
+    tay.ctrl[5] = 0.0
+    tay.toi(Q_GAP, 2.0)
 
+
+def kiem_tra(m, d):
+    """In và trả về True nếu khối nằm đứng trong ô đích (lệch tâm < 1,5 cm)."""
+    kid = m.body("khoi").id
     lech = np.linalg.norm(d.xpos[kid][:2] - DICH)
-    dung = d.xpos[kid][2] < CANH
-    ok = lech < 0.015 and dung
+    ok = lech < 0.015 and d.xpos[kid][2] < CANH
     print(f"Khối cách tâm ô đích {lech * 1000:.1f} mm -> {'ĐẠT' if ok else 'KHÔNG ĐẠT'}")
+    return ok
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--xem", action="store_true")
+    ap.add_argument("--tron", action="store_true", help="khối trụ tròn thay cho khối vuông")
+    ap.add_argument("--ngau-nhien", type=int, metavar="SEED")
+    a = ap.parse_args()
+
+    m, d = tao_model(a.tron, *vi_tri_khoi(a.ngau_nhien))
+    viewer = mujoco.viewer.launch_passive(m, d) if a.xem else None
+    tay = Tay(m, d, viewer)
+    gap_dat(tay)
+    ok = kiem_tra(m, d)
     if viewer is not None:
         while viewer.is_running():
             tay.chay(0.1)
