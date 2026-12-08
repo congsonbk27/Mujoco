@@ -26,6 +26,10 @@ Z_KEP = CANH / 2                  # điểm kẹp trùng tâm khối
 # Tư thế gập gọn chờ việc: tổng mômen giữ 0,53 Nm, so với 1,19 Nm khi đứng thẳng (q = 0).
 # Tắt hẳn động cơ ở tư thế này thì tay chỉ rũ ~0,1 rad rồi nằm yên trên bàn.
 Q_GAP = np.array([0.0, -1.65, 1.55, 1.0, 0.0])
+# Camera trên cao: bên hông khu làm việc, nhìn chéo xuống. Đặt phía trước tay thì lúc gắp
+# chính cánh tay che mất khối; nhìn từ hông thấy cả khối, ô đích và kẹp.
+CAM_VI_TRI, CAM_NHIN = np.array([0.20, -0.33, 0.33]), np.array([0.17, 0.02, 0.02])
+CO_ANH = (240, 320)               # (cao, rộng) ảnh camera
 
 
 def tao_model(tron, xy, goc):
@@ -36,6 +40,17 @@ def tao_model(tron, xy, goc):
 def tao_spec(tron, xy, goc):
     sp = mujoco.MjSpec.from_file(str(MODEL))
     w = sp.worldbody
+    # Nền trắng trơn như mặt bàn thật (thay sàn ô vuông của Menagerie), trời xám nhạt.
+    san = sp.geom("floor")
+    san.material, san.rgba = "", [0.85, 0.85, 0.84, 1]
+    for t in sp.textures:
+        if t.type == mujoco.mjtTexture.mjTEXTURE_SKYBOX:
+            t.rgb1, t.rgb2 = [0.95, 0.95, 0.95], [0.8, 0.8, 0.8]
+    z = CAM_VI_TRI - CAM_NHIN
+    z /= np.linalg.norm(z)
+    x = np.cross([0, 0, 1], z)
+    x /= np.linalg.norm(x)
+    w.add_camera(name="tren_cao", pos=CAM_VI_TRI, xyaxes=[*x, *np.cross(z, x)], fovy=60)
     # Điểm kẹp: gripperframe có sẵn nằm lệch ~2 cm khỏi hàm cố định, hạ xuống là hàm cố định
     # đè lên khối. Đặt điểm mới cách mặt trong hàm cố định (x = -8,1 mm) nửa cạnh khối + 3 mm,
     # lùi 9 mm từ đầu ngón (z = -101 mm) -> tâm khối nằm giữa hai hàm, ngón ôm nửa dưới khối.
@@ -61,12 +76,37 @@ def tao_spec(tron, xy, goc):
     return sp
 
 
+class OCamera:
+    """Chụp ảnh camera trên cao + cổ tay, hiện thành hai ô ở góc dưới phải cửa sổ xem."""
+    CAM = [("tren_cao", "TREN CAO"), ("wrist_cam", "CO TAY")]
+
+    def __init__(self, m):
+        self.r = mujoco.Renderer(m, *CO_ANH)
+
+    def chup(self, d, ten):
+        self.r.update_scene(d, camera=ten)
+        return self.r.render()
+
+    def ve(self, viewer, d):
+        if viewer.viewport is None:
+            return
+        ds, x = [], viewer.viewport.width - 10
+        for ten, nhan in self.CAM:
+            x -= CO_ANH[1]
+            ds.append((mujoco.MjrRect(x, 10, CO_ANH[1], CO_ANH[0]), self.chup(d, ten)))
+            x -= 8
+        viewer.set_images(ds)
+        viewer.set_texts([(None, mujoco.mjtGridPos.mjGRID_BOTTOMRIGHT,
+                           "camera co tay          camera tren cao", None)])
+
+
 class Tay:
     def __init__(self, m, d, viewer=None):
         self.m, self.d, self.viewer = m, d, viewer
         self.site = m.site("tam_kep").id
         self.ctrl = d.ctrl.copy()
         self.t_xem = time.time()
+        self.o_cam = OCamera(m) if viewer is not None else None
 
     def ik(self, p, goc_ham, q0):
         """Khớp 0-4 để điểm kẹp tới p, trục x (hướng ngón) chĩa xuống, trục y theo góc_ham."""
@@ -97,6 +137,8 @@ class Tay:
             self.d.ctrl[:] = self.ctrl
             mujoco.mj_step(self.m, self.d)
             if self.viewer is not None and self.d.time % 0.02 < self.m.opt.timestep:
+                if self.d.time % 0.2 < self.m.opt.timestep:
+                    self.o_cam.ve(self.viewer, self.d)
                 self.viewer.sync()
                 du = self.d.time - (time.time() - self.t_xem)
                 if du > 0:

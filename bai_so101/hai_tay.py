@@ -70,6 +70,7 @@ def main():
     if viewer is not None:
         viewer.cam.lookat[:] = [0.12, 0.21, 0.05]
         viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation = 0.95, 205, -30
+        o_cam = G.OCamera(m)
     t0 = time.time()
     moi_chu_ky = int(round(CHU_KY / m.opt.timestep))
     for k in range(len(lenh) + int(1.0 / CHU_KY)):
@@ -80,6 +81,8 @@ def main():
         if viewer is not None:
             if not viewer.is_running():
                 return 0
+            if k % 10 == 0:                                # ô camera follower ~5 lần/giây
+                o_cam.ve(viewer, d)
             viewer.sync()
             du = d.time - (time.time() - t0)
             if du > 0:
