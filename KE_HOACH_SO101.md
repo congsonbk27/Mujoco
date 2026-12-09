@@ -1,13 +1,10 @@
-# Kế hoạch: học bắt chước cho SO-101 (ACT trước, VLA sau)
+# Kế hoạch: học bắt chước cho SO-101 (ACT)
 
 Policy học từ dữ liệu: đầu vào là **ảnh camera + góc khớp**, đầu ra là lệnh khớp. Chương trình viết tay `bai_so101/gap_khoi.py` (gắp đặt 97/100) làm "thầy" sinh dữ liệu trong MuJoCo.
 
-Đi hai giai đoạn:
+Thuật toán: **ACT**, một policy cho một việc cố định, "gắp khối đặt vào ô đích". Nhỏ (~52M tham số), cần ít dữ liệu, train được trên máy này.
 
-1. **ACT** (làm trước): một policy cho một việc cố định, "gắp khối đặt vào ô đích". Nhỏ (~80M tham số), cần ít dữ liệu, có thể train trên máy này.
-2. **VLA (SmolVLA)** (làm sau, khi cần ra lệnh bằng lời): một policy làm nhiều việc theo câu lệnh. Dùng lại toàn bộ đường ống dữ liệu của giai đoạn 1.
-
-**Mục tiêu giai đoạn 1:** ACT gắp đặt thành công ≥ 80% trên 50 vị trí khối chưa có trong dữ liệu, trong MuJoCo.
+**Mục tiêu:** ACT gắp đặt thành công ≥ 80% trên 50 vị trí khối chưa có trong dữ liệu, trong MuJoCo.
 
 ## Hiện có
 
@@ -18,7 +15,7 @@ Policy học từ dữ liệu: đầu vào là **ảnh camera + góc khớp**, �
 | Nền trắng, camera trên cao (bên hông) + camera cổ tay | Xong, 320×240 |
 | Tự gập gọn tay sau khi làm xong | Xong |
 
-## Lựa chọn kỹ thuật (giai đoạn 1)
+## Lựa chọn kỹ thuật
 
 | Hạng mục | Chọn | Lý do |
 |---|---|---|
@@ -29,7 +26,7 @@ Policy học từ dữ liệu: đầu vào là **ảnh camera + góc khớp**, �
 | Máy train | Máy này (RTX 3050 Ti 4 GB) trước, batch nhỏ; nếu không đủ thì cloud GPU | ACT nhỏ, có thể vừa. Cần kiểm. |
 | Môi trường Python | venv riêng cho LeRobot | Tránh LeRobot kéo phiên bản torch/mujoco khác làm hỏng `~/venv-demo`. |
 
-## Các bước giai đoạn 1
+## Các bước
 
 ### Bước 0. Sửa GPU (trước bước 2)
 
@@ -47,7 +44,7 @@ Driver NVIDIA đang báo "Driver/library version mismatch" (driver vừa cập n
 
 ### Bước 2. Chuyển sang LeRobotDataset
 
-- Script `bai_so101/chuyen_lerobot.py`: đọc `.npz`, ghi `LeRobotDataset` (`observation.images.tren`, `observation.images.cotay`, `observation.state`, `action`, `task` = "pick the block and place it in the green square").
+- Script `bai_so101/chuyen_lerobot.py`: đọc `.npz`, ghi `LeRobotDataset` (`observation.images.tren`, `observation.images.cotay`, `observation.state`, `action`, `task` = câu mô tả việc; ACT không dùng câu này).
 - Dùng chung được với `KE_HOACH_V2.md` (PiPER).
 
 **Xong khi:** LeRobot đọc được dữ liệu, phát lại được một lượt.
@@ -81,17 +78,6 @@ Theo thứ tự, chỉ làm khi bước 4 cho thấy cần:
 - So tư thế 0 của model với robot thật, sửa offset khớp.
 - Thu 50–100 lượt thật bằng teleop (`lerobot record`), trộn với dữ liệu mô phỏng, tinh chỉnh tiếp.
 
-## Giai đoạn 2: VLA (SmolVLA) — khi cần ra lệnh bằng lời
-
-Chỉ làm khi cần một policy làm nhiều việc theo câu lệnh ("put the red cube in the green box"):
-
-1. Mở rộng cảnh: 2–4 khối nhiều màu/hình, 2–3 ô đích; câu lệnh sinh từ mẫu (tiếng Anh).
-2. Thu ~1 000 lượt có trường `task` = câu lệnh; để riêng vài tổ hợp chưa thấy để đo khả năng hiểu lệnh.
-3. Tinh chỉnh `smolvla_base` (~450M) trên cloud GPU 24 GB, ~20 000 bước.
-4. Đo thêm chỉ số "gắp đúng vật được gọi tên".
-
-Dự phòng nếu SmolVLA không đủ: π0 / π0.5, GR00T N1.5 (cần GPU 40–80 GB).
-
 ## Thời gian ước tính
 
 | Phần | Thời gian |
@@ -99,7 +85,6 @@ Dự phòng nếu SmolVLA không đủ: π0 / π0.5, GR00T N1.5 (cần GPU 40–
 | Bước 1–2 (dữ liệu) | 1–2 ngày |
 | Bước 3–4 (train, đo) | 2–3 ngày, gồm vài lần train lại |
 | Bước 5 | 1 tuần tùy kết quả |
-| Giai đoạn 2 (VLA) | ~2 tuần |
 
 ## Rủi ro
 
