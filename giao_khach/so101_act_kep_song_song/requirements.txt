@@ -1,0 +1,7 @@
+# Versions the package was tested with (Python 3.12, CPU only).
+mujoco==4.0.1
+torch==2.15.0
+lerobot==0.7.0
+numpy==2.2.6
+safetensors==0.8.0
+pillow==13.0.0
