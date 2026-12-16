@@ -30,6 +30,7 @@ HOLDOUT_LOG = os.environ.get("HOLDOUT_LOG",
                              os.path.join(os.path.dirname(os.path.abspath(__file__)), "holdout_done.log"))
 
 
+SO_BUOC_ANH = 6                  # the viewer refreshes its two camera images every this many control steps
 SEED_HIEN_TAI = {"seed": None}   # seed of the episode that is running, used by the randomized scene
 
 
@@ -40,6 +41,14 @@ def tao_quan_sat(d, cam):
         anh = torch.from_numpy(cam.chup(d, ten).copy())
         obs[f"observation.images.{khoa}"] = anh.permute(2, 0, 1).float() / 255
     return obs
+
+
+# Observation for the policy, built only on the steps where it predicts a new chunk of actions. On the other steps
+# the policy returns the next queued action and ignores its input, so the two camera renders are skipped.
+def quan_sat_khi_can(policy, truoc, buoc, d, cam):
+    if buoc % policy.config.n_action_steps != 0:
+        return {}
+    return truoc(tao_quan_sat(d, cam))
 
 
 # Judge the first closing of an attempt once: True only when the jaws reached the command (nothing between them).
@@ -63,12 +72,15 @@ def mot_buoc(m, d, lenh):
 
 
 # Show the current state in the viewer at real-time speed (no-op without a viewer).
-def ve(viewer, cam, d):
+# The two small camera images are software-rendered and slow, so they refresh every SO_BUOC_ANH steps and the
+# wait covers only what is left of the control period.
+def ve(viewer, cam, d, buoc, bat_dau):
     if viewer is None:
         return
-    cam.ve(viewer, d)
+    if buoc % SO_BUOC_ANH == 0:
+        cam.ve(viewer, d)
     viewer.sync()
-    time.sleep(1.0 / HZ)
+    time.sleep(max(0.0, 1.0 / HZ - (time.perf_counter() - bat_dau)))
 
 
 # Run the policy for one attempt; return "hut" on a detected empty grasp (when stopping on it), else "het_gio".
@@ -76,11 +88,12 @@ def chay_mot_lan(m, d, mo_hinh, cam, viewer, dung_khi_hut):
     policy, truoc, sau = mo_hinh
     policy.reset()
     trang_thai = {"xong": False, "buoc_dong": 0, "hut": False}
-    for _ in range(int(GIAY_MOI_LAN * HZ)):
+    for buoc in range(int(GIAY_MOI_LAN * HZ)):
+        bat_dau = time.perf_counter()
         with torch.inference_mode():
-            lenh = sau(policy.select_action(truoc(tao_quan_sat(d, cam))))[0].cpu().numpy()
+            lenh = sau(policy.select_action(quan_sat_khi_can(policy, truoc, buoc, d, cam)))[0].cpu().numpy()
         mot_buoc(m, d, lenh)
-        ve(viewer, cam, d)
+        ve(viewer, cam, d, buoc, bat_dau)
         if kep_hut(trang_thai, lenh[5], d.qpos[5]):
             trang_thai["hut"] = True
             if dung_khi_hut:
@@ -94,13 +107,16 @@ def ve_tu_the_dau(m, d, cam, viewer, q_dau):
     mo[5] = G.KEP_MO
     dich = q_dau.copy()
     dich[5] = G.KEP_MO
+    buoc = 0
     for tu, den, giay in ((mo, mo, 0.5), (mo, dich, 1.5), (dich, q_dau, 0.8)):
         n = int(giay * HZ)
         for i in range(1, n + 1):
+            bat_dau = time.perf_counter()
             s = i / n
             s = s * s * (3 - 2 * s)
             mot_buoc(m, d, tu + s * (den - tu))
-            ve(viewer, cam, d)
+            ve(viewer, cam, d, buoc, bat_dau)
+            buoc += 1
 
 
 # Run one seed with up to so_lan attempts; return (success, attempts used, miss reported).
