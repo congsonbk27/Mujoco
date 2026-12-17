@@ -55,13 +55,14 @@ Each run prints `seed N: OK` or `seed N: FAIL`, then one summary line (`dat X/Y`
 
 ## Results
 
-All numbers come from simulation, one attempt per seed, 30 s limit, on seeds not used for training.
+All numbers come from simulation, 30 s limit, one attempt per seed unless a row says otherwise, on seeds not used for training.
 
 | Test | Result |
 |---|---|
-| 100 hold-out seeds, default scene | 89/100 |
+| 300 seeds not used for training (100 hold-out 89, 200 untouched 170), default scene | 259/300 (86%, standard error 2 points) |
 | 50 seeds, every seed randomized (`--canh-ngau-nhien` conditions) | 44/50 |
 | 50 seeds, default scene | 44/50 |
+| 100 dev seeds, default scene, up to two grasp attempts (`--lan 2`) | 92/100 (89/100 with one attempt) |
 | 50 seeds, bright light (x1.6) | 41/50 |
 | 50 seeds, top camera turned by 5 degrees | 45/50 |
 | 50 seeds, strong camera noise | 42/50 |
