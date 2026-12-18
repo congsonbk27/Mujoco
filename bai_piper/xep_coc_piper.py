@@ -1,7 +1,8 @@
 """Bài: Xếp kim tự tháp 3 cốc với cánh tay thật AgileX PiPER (model từ MuJoCo Menagerie).
 
-Cần model PiPER (MIT, ~32 MB, không đưa vào git):
-    git clone --depth 1 https://github.com/google-deepmind/mujoco_menagerie bai_piper/mujoco_menagerie
+Cần model PiPER (MIT, ~32 MB, không đưa vào git): thư mục agilex_piper của MuJoCo Menagerie ở commit
+MENAGERIE_COMMIT, đặt trong mujoco_menagerie/ cạnh file này. Lệnh tải nằm ở mục 1 của README.md; thiếu model thì
+chương trình in đúng các lệnh đó.
 
 Chạy:
     python bai_piper/xep_coc_piper.py                 # headless, in kết quả
@@ -30,6 +31,9 @@ from gap_do import GiaiIK, NhipXem, muot, nlerp  # noqa: E402
 from xep_coc import CAO, R_DAY, R_MIENG, TEN_COC, vi_tri_kim_tu_thap  # noqa: E402
 
 PIPER_XML = THU_MUC / "mujoco_menagerie" / "agilex_piper" / "piper.xml"
+MENAGERIE_URL = "https://github.com/google-deepmind/mujoco_menagerie"
+# Menagerie commit the demo was tested with; a newer piper.xml can change the arm's behavior.
+MENAGERIE_COMMIT = "eea4c7431b63da8278b0ff31638e0b0e941cec0e"
 KHOP = [f"joint{i}" for i in range(1, 7)]
 Q_NHA = np.array([0.0, 1.57, -1.3485, 0.0, 0.0, 0.0])   # keyframe "home" của Menagerie
 
@@ -55,10 +59,20 @@ def tao_model():
     return tao_spec().compile()
 
 
+# Message with the commands that download only agilex_piper at MENAGERIE_COMMIT into this file's folder.
+def lenh_tai_model():
+    thu_muc = PIPER_XML.parent.parent
+    lenh = [f'git init "{thu_muc}"',
+            f'git -C "{thu_muc}" sparse-checkout set agilex_piper',
+            f'git -C "{thu_muc}" fetch --depth 1 --filter=blob:none {MENAGERIE_URL} {MENAGERIE_COMMIT}',
+            f'git -C "{thu_muc}" checkout FETCH_HEAD']
+    return (f"Thiếu model PiPER: {PIPER_XML}\n"
+            f"Tải một lần (khoảng 45 MB, Menagerie commit {MENAGERIE_COMMIT[:7]}):\n  " + "\n  ".join(lenh))
+
+
 def tao_spec():
     if not PIPER_XML.exists():
-        raise SystemExit("Thiếu model PiPER. Chạy:\n  git clone --depth 1 "
-                         "https://github.com/google-deepmind/mujoco_menagerie bai_piper/mujoco_menagerie")
+        raise SystemExit(lenh_tai_model())
     spec = mujoco.MjSpec.from_file(str(PIPER_XML))
     spec.delete(spec.key("home"))          # keyframe chỉ có qpos của tay; thêm cốc thì không khớp số chiều
     spec.body("link6").add_site(name="tcp", pos=[0, 0, TCP_LINK6], size=[0.006, 0, 0], rgba=[1, 0, 0, 1], group=4)
