@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1010" viewBox="0 0 1600 1010" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
+    </marker>
+    <style>
+      .title { font-size: 30px; font-weight: 700; fill: #1b1f24; }
+      .subtitle { font-size: 17px; fill: #57606a; }
+      .band { font-size: 21px; font-weight: 700; }
+      .bandnote { font-size: 15px; fill: #57606a; }
+      .boxtitle { font-size: 19px; font-weight: 700; fill: #1b1f24; }
+      .body { font-size: 15px; fill: #24292f; }
+      .small { font-size: 14px; fill: #57606a; }
+      .num { font-size: 15px; font-weight: 700; fill: #ffffff; }
+      .flow { stroke: #444; stroke-width: 2.2; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1010" fill="#ffffff"/>
+
+  <!-- Tiêu đề -->
+  <text x="60" y="52" class="title">SO-101 gắp và đặt khối: hệ thống hoạt động thế nào</text>
+  <text x="60" y="80" class="subtitle">Robot học từ dữ liệu làm mẫu trong mô phỏng (1), model đã huấn luyện điều khiển tay robot từ ảnh camera (2), mỗi model được kiểm trên vị trí khối mới (3).</text>
+
+  <!-- ===== Tầng 1: Học ===== -->
+  <rect x="40" y="100" width="1520" height="300" rx="14" fill="#eef5ff" stroke="#b6d3fb"/>
+  <text x="60" y="130" class="band" fill="#0b57d0">1  Học</text>
+  <text x="140" y="130" class="bandnote">làm một lần, trên server huấn luyện</text>
+
+  <!-- A -->
+  <rect x="60" y="150" width="270" height="225" rx="10" fill="#ffffff" stroke="#0b57d0" stroke-width="2"/>
+  <circle cx="84" cy="176" r="13" fill="#0b57d0"/><text x="84" y="181" text-anchor="middle" class="num">A</text>
+  <text x="106" y="183" class="boxtitle">Khu làm việc mô phỏng</text>
+  <text x="78" y="215" class="body">Mô phỏng vật lý MuJoCo</text>
+  <text x="78" y="240" class="body">Tay SO-101, kẹp mặc định</text>
+  <text x="78" y="265" class="body">Bàn, khối 25 mm</text>
+  <text x="78" y="290" class="body">(vuông hoặc trụ tròn), ô đích</text>
+  <text x="78" y="315" class="body">Camera trên cao, camera cổ tay</text>
+  <text x="78" y="343" class="small">Vị trí và hình dạng khối</text>
+  <text x="78" y="360" class="small">thay đổi theo từng lượt</text>
+
+  <!-- B -->
+  <rect x="370" y="150" width="270" height="225" rx="10" fill="#ffffff" stroke="#0b57d0" stroke-width="2"/>
+  <circle cx="394" cy="176" r="13" fill="#0b57d0"/><text x="394" y="181" text-anchor="middle" class="num">B</text>
+  <text x="416" y="183" class="boxtitle">Chương trình mẫu</text>
+  <text x="388" y="215" class="body">Chương trình biết chính xác</text>
+  <text x="388" y="240" class="body">vị trí khối, tự gắp khối và</text>
+  <text x="388" y="265" class="body">đặt vào ô đích</text>
+  <text x="388" y="300" class="body">Thành công khoảng 96% lượt;</text>
+  <text x="388" y="325" class="body">chỉ giữ các lượt thành công</text>
+
+  <!-- C -->
+  <rect x="680" y="150" width="270" height="225" rx="10" fill="#ffffff" stroke="#0b57d0" stroke-width="2"/>
+  <circle cx="704" cy="176" r="13" fill="#0b57d0"/><text x="704" y="181" text-anchor="middle" class="num">C</text>
+  <text x="726" y="183" class="boxtitle">Dữ liệu làm mẫu</text>
+  <text x="698" y="215" class="body">Khoảng 3300 lượt ghi lại:</text>
+  <text x="698" y="240" class="body">ảnh camera, góc khớp và</text>
+  <text x="698" y="265" class="body">lệnh khớp, 30 lần mỗi giây</text>
+  <text x="698" y="300" class="body">Một phần ghi trong cảnh đổi:</text>
+  <text x="698" y="325" class="body">ánh sáng, màu sắc, vị trí</text>
+  <text x="698" y="350" class="body">camera, nhiễu ảnh</text>
+
+  <!-- D -->
+  <rect x="990" y="150" width="270" height="225" rx="10" fill="#ffffff" stroke="#0b57d0" stroke-width="2"/>
+  <circle cx="1014" cy="176" r="13" fill="#0b57d0"/><text x="1014" y="181" text-anchor="middle" class="num">D</text>
+  <text x="1036" y="183" class="boxtitle">Huấn luyện</text>
+  <text x="1008" y="215" class="body">Mạng nơ-ron (ACT) học</text>
+  <text x="1008" y="240" class="body">bắt chước chương trình mẫu</text>
+  <text x="1008" y="275" class="body">Lượt bổ sung: mạng tự điều</text>
+  <text x="1008" y="300" class="body">khiển, chương trình mẫu sửa</text>
+  <text x="1008" y="325" class="body">chỗ sai, mạng học cách sửa</text>
+
+  <!-- E -->
+  <rect x="1300" y="150" width="240" height="225" rx="10" fill="#0b57d0" stroke="#0b57d0" stroke-width="2"/>
+  <text x="1320" y="183" class="boxtitle" style="fill:#ffffff">Model đã huấn luyện</text>
+  <text x="1320" y="215" class="body" style="fill:#ffffff">Một file model</text>
+  <text x="1320" y="240" class="body" style="fill:#ffffff">Khoảng 52 triệu</text>
+  <text x="1320" y="265" class="body" style="fill:#ffffff">tham số</text>
+  <text x="1320" y="300" class="body" style="fill:#ffffff">Chạy trên CPU thông thường</text>
+
+  <!-- Mũi tên tầng 1 -->
+  <line x1="330" y1="262" x2="366" y2="262" class="flow"/>
+  <line x1="640" y1="262" x2="676" y2="262" class="flow"/>
+  <line x1="950" y1="262" x2="986" y2="262" class="flow"/>
+  <line x1="1260" y1="262" x2="1296" y2="262" class="flow"/>
+
+  <!-- ===== Tầng 2: Chạy ===== -->
+  <rect x="40" y="455" width="1520" height="365" rx="14" fill="#fff4e8" stroke="#f5c99b"/>
+  <text x="60" y="485" class="band" fill="#b45309">2  Chạy</text>
+  <text x="150" y="485" class="bandnote">vòng điều khiển, 30 lần mỗi giây</text>
+
+  <!-- Cảm biến -->
+  <rect x="60" y="505" width="270" height="72" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="2"/>
+  <text x="78" y="535" class="boxtitle">Camera trên cao</text>
+  <text x="78" y="560" class="body">ảnh 320 x 240 điểm ảnh</text>
+  <rect x="60" y="592" width="270" height="72" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="2"/>
+  <text x="78" y="622" class="boxtitle">Camera cổ tay</text>
+  <text x="78" y="647" class="body">ảnh 320 x 240 điểm ảnh</text>
+  <rect x="60" y="679" width="270" height="72" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="2"/>
+  <text x="78" y="709" class="boxtitle">Cảm biến góc khớp</text>
+  <text x="78" y="734" class="body">6 giá trị (5 khớp + kẹp)</text>
+
+  <!-- Mũi tên cảm biến vào policy -->
+  <line x1="330" y1="541" x2="436" y2="580" class="flow"/>
+  <line x1="330" y1="628" x2="436" y2="628" class="flow"/>
+  <line x1="330" y1="715" x2="436" y2="676" class="flow"/>
+
+  <!-- Policy -->
+  <rect x="440" y="505" width="400" height="246" rx="12" fill="#b45309" stroke="#b45309" stroke-width="2"/>
+  <text x="462" y="540" class="boxtitle" style="fill:#ffffff">Policy (mạng nơ-ron ACT)</text>
+  <text x="462" y="575" class="body" style="fill:#ffffff">1. Nhìn 2 ảnh camera</text>
+  <text x="481" y="600" class="body" style="fill:#ffffff">và 6 góc khớp</text>
+  <text x="462" y="630" class="body" style="fill:#ffffff">2. Lập kế hoạch 100 lệnh khớp tiếp theo</text>
+  <text x="481" y="655" class="body" style="fill:#ffffff">(3.3 giây chuyển động) và gửi đi</text>
+  <text x="462" y="685" class="body" style="fill:#ffffff">3. Nhìn lại và lập kế hoạch đoạn tiếp</text>
+  <text x="462" y="725" class="small" style="fill:#ffe8cc">Không ai cho biết vị trí khối: model chỉ thấy khối</text>
+  <text x="462" y="742" class="small" style="fill:#ffe8cc">qua camera</text>
+
+  <!-- Lệnh khớp -->
+  <line x1="840" y1="628" x2="906" y2="628" class="flow"/>
+  <rect x="910" y="565" width="260" height="126" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="2"/>
+  <text x="928" y="598" class="boxtitle">Lệnh khớp</text>
+  <text x="928" y="628" class="body">30 lần mỗi giây</text>
+  <text x="928" y="653" class="body">5 khớp tay + kẹp</text>
+  <text x="928" y="678" class="small">(góc đích cho từng động cơ)</text>
+  <line x1="1170" y1="628" x2="1236" y2="628" class="flow"/>
+
+  <!-- Tay robot -->
+  <rect x="1240" y="505" width="300" height="246" rx="12" fill="#ffffff" stroke="#b45309" stroke-width="2"/>
+  <text x="1258" y="538" class="boxtitle">Tay robot</text>
+  <rect x="1258" y="552" width="264" height="80" rx="8" fill="#fff4e8" stroke="#b45309"/>
+  <text x="1272" y="580" class="body" font-weight="700">Hiện tại</text>
+  <text x="1272" y="602" class="body">SO-101 mô phỏng (MuJoCo),</text>
+  <text x="1272" y="622" class="body">gói so101_act_mv</text>
+  <rect x="1258" y="646" width="264" height="92" rx="8" fill="#ffffff" stroke="#8c959f" stroke-dasharray="7,5"/>
+  <text x="1272" y="672" class="body" font-weight="700" style="fill:#57606a">Bước tiếp theo</text>
+  <text x="1272" y="694" class="body" style="fill:#57606a">Tay SO-101 và camera thật,</text>
+  <text x="1272" y="714" class="body" style="fill:#57606a">cùng đầu vào và đầu ra</text>
+
+  <!-- Vòng phản hồi -->
+  <path d="M1390,751 L1390,790 L195,790 L195,755" class="flow"/>
+  <rect x="560" y="777" width="480" height="26" rx="13" fill="#ffffff" stroke="#b45309"/>
+  <text x="800" y="795" text-anchor="middle" class="small" style="fill:#b45309">tay di chuyển, cảnh thay đổi, có ảnh và góc khớp mới</text>
+
+  <!-- ===== Tầng 3: Kiểm tra ===== -->
+  <rect x="40" y="840" width="1520" height="150" rx="14" fill="#edf8f0" stroke="#a6dbb3"/>
+  <text x="60" y="870" class="band" fill="#1a7f37">3  Kiểm tra</text>
+  <text x="195" y="870" class="bandnote">mọi model, trên các vị trí khối chưa từng dùng để huấn luyện</text>
+
+  <rect x="60" y="885" width="470" height="92" rx="10" fill="#ffffff" stroke="#1a7f37" stroke-width="2"/>
+  <text x="78" y="913" class="boxtitle">Tiêu chí đạt</text>
+  <text x="78" y="940" class="body">Khối nằm yên trong ô đích,</text>
+  <text x="78" y="962" class="body">cách tâm ô dưới 15 mm, trong vòng 30 giây</text>
+
+  <rect x="565" y="885" width="470" height="92" rx="10" fill="#ffffff" stroke="#1a7f37" stroke-width="2"/>
+  <text x="583" y="913" class="boxtitle">Kết quả với kẹp mặc định</text>
+  <text x="583" y="940" class="body">354 trên 400 lượt đạt (88.5%)</text>
+  <text x="583" y="962" class="body">Khối vuông 196/200, khối trụ 158/200</text>
+
+  <rect x="1070" y="885" width="470" height="92" rx="10" fill="#ffffff" stroke="#1a7f37" stroke-width="2"/>
+  <text x="1088" y="913" class="boxtitle">Cần cho tay thật</text>
+  <text x="1088" y="940" class="body">Hiệu chuẩn khớp: lệch 1 độ làm tỉ lệ đạt</text>
+  <text x="1088" y="962" class="body">còn 26/50; giữ camera đúng vị trí</text>
+
+  <!-- File model đi xuống policy (vẽ sau cùng để nền các tầng không che) -->
+  <path d="M1420,375 L1420,430 L640,430 L640,501" class="flow" stroke="#0b57d0"/>
+  <rect x="955" y="417" width="150" height="26" rx="13" fill="#ffffff" stroke="#0b57d0"/>
+  <text x="1030" y="435" text-anchor="middle" class="small" style="fill:#0b57d0">file model</text>
+</svg>
