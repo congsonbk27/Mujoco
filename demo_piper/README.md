@@ -8,15 +8,29 @@ Khi chạy, bạn có thể bấm phím để "phá" robot: dời cốc, làm đ
 
 Cần Python 3.12, 64-bit.
 
+Trên Linux và macOS, lệnh Python là `python3`. Sau khi kích hoạt venv, lệnh `python` dùng được trên mọi hệ điều hành. Ubuntu và Debian cần thêm gói `python3-venv` để tạo venv:
+
 ```bash
-cd demo_piper
-python -m venv venv
-source venv/bin/activate            # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-git clone --depth 1 https://github.com/google-deepmind/mujoco_menagerie mujoco_menagerie
+sudo apt install python3-venv
 ```
 
-Lệnh `git clone` cuối cùng tải model cánh tay PiPER từ MuJoCo Menagerie (giấy phép Apache-2.0). Lệnh này phải chạy bên trong thư mục `demo_piper`.
+```bash
+cd demo_piper
+python3 -m venv venv                # Windows: python -m venv venv
+source venv/bin/activate            # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Tải model cánh tay PiPER từ MuJoCo Menagerie (giấy phép Apache-2.0, khoảng 45 MB). Chạy các lệnh này bên trong thư mục `demo_piper`. Các lệnh chỉ tải thư mục `agilex_piper` ở commit `eea4c74` của Menagerie, là bản đã dùng để kiểm thử demo, nên bản Menagerie mới hơn không làm đổi hành vi của robot:
+
+```bash
+git init mujoco_menagerie
+cd mujoco_menagerie
+git sparse-checkout set agilex_piper
+git fetch --depth 1 --filter=blob:none https://github.com/google-deepmind/mujoco_menagerie eea4c7431b63da8278b0ff31638e0b0e941cec0e
+git checkout FETCH_HEAD
+cd ..
+```
 
 Kiểm tra máy có đủ mạnh để chạy demo không:
 
@@ -66,7 +80,9 @@ python xep_coc_piper_cotay.py --xem --ngau-nhien 2               # dùng camera 
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| Báo thiếu file `mujoco_menagerie/agilex_piper/piper.xml` | Chưa tải model: chạy lệnh `git clone` ở mục 1, bên trong thư mục `demo_piper`. |
+| Báo thiếu file `mujoco_menagerie/agilex_piper/piper.xml` | Chưa tải model: chạy các lệnh tải model ở mục 1, bên trong thư mục `demo_piper`. |
+| `python: command not found` trên Linux | Dùng `python3` để tạo venv. Sau khi chạy `source venv/bin/activate`, lệnh `python` dùng được. |
+| `ensurepip is not available` khi tạo venv | Ubuntu, Debian: chạy `sudo apt install python3-venv` rồi tạo lại venv. |
 | Windows: `import mujoco` lỗi DLL | Dùng Python 3.12 64-bit và cài Microsoft Visual C++ Redistributable (x64). |
 | Chạy trên máy không có màn hình bị lỗi OpenGL | Đặt `export MUJOCO_GL=egl` trước khi chạy `--thu` hoặc `--quay`. Không đặt biến này khi muốn mở cửa sổ 3D. |
 | Bấm phím mà cảnh 3D bị đổi kiểu hiển thị | Bình thường: phím demo trùng phím tắt của MuJoCo, demo sẽ tự trả về như cũ. |

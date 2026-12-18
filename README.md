@@ -6,18 +6,29 @@ Các bài học mô phỏng robot bằng MuJoCo. Mỗi bài chạy được đ�
 
 Code được phát triển trên Python 3.12 và MuJoCo 4.0.1.
 
+Trên Linux và macOS, lệnh Python là `python3`. Sau khi kích hoạt venv, lệnh `python` dùng được trên mọi hệ điều hành. Ubuntu và Debian cần thêm gói `python3-venv` để tạo venv (cài một lần):
+
+```bash
+sudo apt install python3-venv
+```
+
 ```bash
 git clone https://github.com/congsonbk27/Mujoco.git
 cd Mujoco
-python -m venv venv
+python3 -m venv venv                # Windows: python -m venv venv
 source venv/bin/activate            # Windows: venv\Scripts\activate
 pip install mujoco numpy pillow matplotlib PyOpenGL imageio
 ```
 
-Các bài PiPER và demo `--piper` cần thêm model cánh tay PiPER (tải một lần):
+Các bài PiPER và demo `--piper` cần thêm model cánh tay PiPER từ MuJoCo Menagerie (giấy phép Apache-2.0, tải một lần, khoảng 45 MB). Các lệnh dưới đây chỉ tải thư mục `agilex_piper` ở commit `eea4c74` của Menagerie, là bản đã dùng để kiểm thử demo, nên bản Menagerie mới hơn không làm đổi hành vi của robot:
 
 ```bash
-git clone --depth 1 https://github.com/google-deepmind/mujoco_menagerie bai_piper/mujoco_menagerie
+git init bai_piper/mujoco_menagerie
+cd bai_piper/mujoco_menagerie
+git sparse-checkout set agilex_piper
+git fetch --depth 1 --filter=blob:none https://github.com/google-deepmind/mujoco_menagerie eea4c7431b63da8278b0ff31638e0b0e941cec0e
+git checkout FETCH_HEAD
+cd ../..
 ```
 
 Nhận dạng bằng YOLO (cờ `--yolo` và thư mục `bai_yolo`) cần thêm PyTorch và Ultralytics. Không dùng `--yolo` thì không cần hai thư viện này.
@@ -146,7 +157,9 @@ Biến môi trường của YOLO: `YOLO_MODEL` (đường dẫn model khác `yol
 | Hiện tượng | Cách xử lý |
 |---|---|
 | Chạy trên server không có màn hình bị lỗi OpenGL | Đặt `export MUJOCO_GL=egl` trước khi chạy. **Không** đặt biến này khi muốn mở cửa sổ `--xem`. |
-| `--piper` báo thiếu file model | Chưa tải Menagerie: chạy lệnh `git clone` ở mục 1. |
+| `--piper` báo thiếu file model | Chưa tải Menagerie: chạy các lệnh tải model PiPER ở mục 1. |
+| `python: command not found` trên Linux | Dùng `python3` để tạo venv. Sau khi chạy `source venv/bin/activate`, lệnh `python` dùng được. |
+| `ensurepip is not available` khi tạo venv | Ubuntu, Debian: chạy `sudo apt install python3-venv` rồi tạo lại venv. |
 | Windows: `import mujoco` lỗi DLL | Dùng Python 64-bit và cài [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe). |
 | `--yolo` báo `No module named 'ultralytics'` | Cài PyTorch và Ultralytics (mục 1). |
 | Server/container: `import cv2` lỗi `libgthread-2.0.so.0` | Thay OpenCV bản có giao diện bằng bản headless: `pip uninstall -y opencv-python && pip install opencv-python-headless`. |
