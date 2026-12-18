@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1010" viewBox="0 0 1600 1010" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
+    </marker>
+    <style>
+      .title { font-size: 30px; font-weight: 700; fill: #1b1f24; }
+      .subtitle { font-size: 17px; fill: #57606a; }
+      .band { font-size: 21px; font-weight: 700; }
+      .bandnote { font-size: 15px; fill: #57606a; }
+      .boxtitle { font-size: 19px; font-weight: 700; fill: #1b1f24; }
+      .body { font-size: 15px; fill: #24292f; }
+      .small { font-size: 14px; fill: #57606a; }
+      .num { font-size: 15px; font-weight: 700; fill: #ffffff; }
+      .flow { stroke: #444; stroke-width: 2.2; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1010" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="60" y="52" class="title">SO-101 pick-and-place: how the system works</text>
+  <text x="60" y="80" class="subtitle">The robot learns from demonstrations in simulation (1), then a trained policy drives the arm from camera images (2), and every model is checked on new block positions (3).</text>
+
+  <!-- ===== Band 1: Learn ===== -->
+  <rect x="40" y="100" width="1520" height="300" rx="14" fill="#eef5ff" stroke="#b6d3fb"/>
+  <text x="60" y="130" class="band" fill="#0b57d0">1  Learn</text>
+  <text x="160" y="130" class="bandnote">done once, on a training server</text>
+
+  <!-- A1 -->
+  <rect x="60" y="150" width="270" height="225" rx="10" fill="#ffffff" stroke="#0b57d0" stroke-width="2"/>
+  <circle cx="84" cy="176" r="13" fill="#0b57d0"/><text x="84" y="181" text-anchor="middle" class="num">A</text>
+  <text x="106" y="183" class="boxtitle">Simulated workcell</text>
+  <text x="78" y="215" class="body">MuJoCo physics simulation</text>
+  <text x="78" y="240" class="body">SO-101 arm, stock gripper</text>
+  <text x="78" y="265" class="body">Table, 25 mm block</text>
+  <text x="78" y="290" class="body">(square or round), target cell</text>
+  <text x="78" y="315" class="body">Top camera and wrist camera</text>
+  <text x="78" y="343" class="small">Block position and shape</text>
+  <text x="78" y="360" class="small">change with every run</text>
+
+  <!-- A2 -->
+  <rect x="370" y="150" width="270" height="225" rx="10" fill="#ffffff" stroke="#0b57d0" stroke-width="2"/>
+  <circle cx="394" cy="176" r="13" fill="#0b57d0"/><text x="394" y="181" text-anchor="middle" class="num">B</text>
+  <text x="416" y="183" class="boxtitle">Scripted expert</text>
+  <text x="388" y="215" class="body">A program that knows the</text>
+  <text x="388" y="240" class="body">exact block position and</text>
+  <text x="388" y="265" class="body">does the pick and place</text>
+  <text x="388" y="300" class="body">Succeeds in about 96% of runs;</text>
+  <text x="388" y="325" class="body">only successful runs are kept</text>
+
+  <!-- A3 -->
+  <rect x="680" y="150" width="270" height="225" rx="10" fill="#ffffff" stroke="#0b57d0" stroke-width="2"/>
+  <circle cx="704" cy="176" r="13" fill="#0b57d0"/><text x="704" y="181" text-anchor="middle" class="num">C</text>
+  <text x="726" y="183" class="boxtitle">Demonstrations</text>
+  <text x="698" y="215" class="body">About 3300 recorded runs:</text>
+  <text x="698" y="240" class="body">camera images, joint angles</text>
+  <text x="698" y="265" class="body">and joint commands, 30 per s</text>
+  <text x="698" y="300" class="body">Part of them in changed scenes:</text>
+  <text x="698" y="325" class="body">light, colors, camera pose,</text>
+  <text x="698" y="350" class="body">image noise</text>
+
+  <!-- A4 -->
+  <rect x="990" y="150" width="270" height="225" rx="10" fill="#ffffff" stroke="#0b57d0" stroke-width="2"/>
+  <circle cx="1014" cy="176" r="13" fill="#0b57d0"/><text x="1014" y="181" text-anchor="middle" class="num">D</text>
+  <text x="1036" y="183" class="boxtitle">Training</text>
+  <text x="1008" y="215" class="body">A neural network (ACT)</text>
+  <text x="1008" y="240" class="body">learns to copy the expert</text>
+  <text x="1008" y="275" class="body">Extra runs: the network drives,</text>
+  <text x="1008" y="300" class="body">the expert takes over where it</text>
+  <text x="1008" y="325" class="body">goes wrong, the fix is learned</text>
+
+  <!-- A5 -->
+  <rect x="1300" y="150" width="240" height="225" rx="10" fill="#0b57d0" stroke="#0b57d0" stroke-width="2"/>
+  <text x="1320" y="183" class="boxtitle" fill="#ffffff" style="fill:#ffffff">Trained policy</text>
+  <text x="1320" y="215" class="body" style="fill:#ffffff">One model file</text>
+  <text x="1320" y="240" class="body" style="fill:#ffffff">About 52 million</text>
+  <text x="1320" y="265" class="body" style="fill:#ffffff">parameters</text>
+  <text x="1320" y="300" class="body" style="fill:#ffffff">Runs on a normal CPU</text>
+
+  <!-- Band 1 arrows -->
+  <line x1="330" y1="262" x2="366" y2="262" class="flow"/>
+  <line x1="640" y1="262" x2="676" y2="262" class="flow"/>
+  <line x1="950" y1="262" x2="986" y2="262" class="flow"/>
+  <line x1="1260" y1="262" x2="1296" y2="262" class="flow"/>
+
+
+  <!-- ===== Band 2: Run ===== -->
+  <rect x="40" y="455" width="1520" height="365" rx="14" fill="#fff4e8" stroke="#f5c99b"/>
+  <text x="60" y="485" class="band" fill="#b45309">2  Run</text>
+  <text x="140" y="485" class="bandnote">the control loop, 30 times per second</text>
+
+  <!-- Sensors -->
+  <rect x="60" y="505" width="270" height="72" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="2"/>
+  <text x="78" y="535" class="boxtitle">Top camera</text>
+  <text x="78" y="560" class="body">image 320 x 240 pixels</text>
+  <rect x="60" y="592" width="270" height="72" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="2"/>
+  <text x="78" y="622" class="boxtitle">Wrist camera</text>
+  <text x="78" y="647" class="body">image 320 x 240 pixels</text>
+  <rect x="60" y="679" width="270" height="72" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="2"/>
+  <text x="78" y="709" class="boxtitle">Joint angle sensors</text>
+  <text x="78" y="734" class="body">6 values (5 joints + gripper)</text>
+
+  <!-- Sensor arrows into the policy -->
+  <line x1="330" y1="541" x2="436" y2="580" class="flow"/>
+  <line x1="330" y1="628" x2="436" y2="628" class="flow"/>
+  <line x1="330" y1="715" x2="436" y2="676" class="flow"/>
+
+  <!-- Policy -->
+  <rect x="440" y="505" width="400" height="246" rx="12" fill="#b45309" stroke="#b45309" stroke-width="2"/>
+  <text x="462" y="540" class="boxtitle" style="fill:#ffffff">Policy (ACT neural network)</text>
+  <text x="462" y="575" class="body" style="fill:#ffffff">1. Looks at the 2 camera images</text>
+  <text x="481" y="600" class="body" style="fill:#ffffff">and the 6 joint angles</text>
+  <text x="462" y="630" class="body" style="fill:#ffffff">2. Plans the next 100 joint commands</text>
+  <text x="481" y="655" class="body" style="fill:#ffffff">(3.3 s of motion) and sends them</text>
+  <text x="462" y="685" class="body" style="fill:#ffffff">3. Looks again and plans the next part</text>
+  <text x="462" y="725" class="small" style="fill:#ffe8cc">No block position is given: it sees the block</text>
+  <text x="462" y="742" class="small" style="fill:#ffe8cc">only through the cameras</text>
+
+  <!-- Commands -->
+  <line x1="840" y1="628" x2="906" y2="628" class="flow"/>
+  <rect x="910" y="565" width="260" height="126" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="2"/>
+  <text x="928" y="598" class="boxtitle">Joint commands</text>
+  <text x="928" y="628" class="body">30 per second</text>
+  <text x="928" y="653" class="body">5 arm joints + gripper</text>
+  <text x="928" y="678" class="small">(target angle for each motor)</text>
+  <line x1="1170" y1="628" x2="1236" y2="628" class="flow"/>
+
+  <!-- Arm -->
+  <rect x="1240" y="505" width="300" height="246" rx="12" fill="#ffffff" stroke="#b45309" stroke-width="2"/>
+  <text x="1258" y="538" class="boxtitle">Robot arm</text>
+  <rect x="1258" y="552" width="264" height="80" rx="8" fill="#fff4e8" stroke="#b45309"/>
+  <text x="1272" y="580" class="body" font-weight="700">Today</text>
+  <text x="1272" y="602" class="body">Simulated SO-101 (MuJoCo),</text>
+  <text x="1272" y="622" class="body">package so101_act_mv</text>
+  <rect x="1258" y="646" width="264" height="92" rx="8" fill="#ffffff" stroke="#8c959f" stroke-dasharray="7,5"/>
+  <text x="1272" y="672" class="body" font-weight="700" style="fill:#57606a">Next step</text>
+  <text x="1272" y="694" class="body" style="fill:#57606a">Real SO-101 arm and cameras,</text>
+  <text x="1272" y="714" class="body" style="fill:#57606a">same inputs and outputs</text>
+
+  <!-- Feedback loop -->
+  <path d="M1390,751 L1390,790 L195,790 L195,755" class="flow"/>
+  <rect x="560" y="777" width="480" height="26" rx="13" fill="#ffffff" stroke="#b45309"/>
+  <text x="800" y="795" text-anchor="middle" class="small" style="fill:#b45309">the arm moves, the scene changes, new images and joint angles</text>
+
+  <!-- ===== Band 3: Check ===== -->
+  <rect x="40" y="840" width="1520" height="150" rx="14" fill="#edf8f0" stroke="#a6dbb3"/>
+  <text x="60" y="870" class="band" fill="#1a7f37">3  Check</text>
+  <text x="160" y="870" class="bandnote">every model, on block positions never used for training</text>
+
+  <rect x="60" y="885" width="470" height="92" rx="10" fill="#ffffff" stroke="#1a7f37" stroke-width="2"/>
+  <text x="78" y="913" class="boxtitle">Success test</text>
+  <text x="78" y="940" class="body">The block rests in the target cell,</text>
+  <text x="78" y="962" class="body">less than 15 mm from its center, within 30 s</text>
+
+  <rect x="565" y="885" width="470" height="92" rx="10" fill="#ffffff" stroke="#1a7f37" stroke-width="2"/>
+  <text x="583" y="913" class="boxtitle">Result with the stock gripper</text>
+  <text x="583" y="940" class="body">354 of 400 runs succeed (88.5%)</text>
+  <text x="583" y="962" class="body">Square block 196/200, round block 158/200</text>
+
+  <rect x="1070" y="885" width="470" height="92" rx="10" fill="#ffffff" stroke="#1a7f37" stroke-width="2"/>
+  <text x="1088" y="913" class="boxtitle">Needed for the real arm</text>
+  <text x="1088" y="940" class="body">Calibrate the joints: a 1 degree offset drops</text>
+  <text x="1088" y="962" class="body">success to 26 of 50; keep the cameras in place</text>
+
+  <!-- Model file goes down into the policy (drawn last so the band backgrounds do not hide it) -->
+  <path d="M1420,375 L1420,430 L640,430 L640,501" class="flow" stroke="#0b57d0"/>
+  <rect x="955" y="417" width="150" height="26" rx="13" fill="#ffffff" stroke="#0b57d0"/>
+  <text x="1030" y="435" text-anchor="middle" class="small" style="fill:#0b57d0">model file</text>
+</svg>
